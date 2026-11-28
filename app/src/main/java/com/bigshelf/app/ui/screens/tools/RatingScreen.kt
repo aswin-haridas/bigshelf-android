@@ -73,9 +73,7 @@ fun RatingScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
     val history = remember { mutableStateListOf<Answer>() }
     // Pairs answered here: the server may serve one again while its answer is still in flight
     val answered = remember { mutableSetOf<String>() }
-    var rated by remember { mutableStateOf<Int?>(null) }
     var loading by remember { mutableStateOf(true) }
-    var resetting by remember { mutableStateOf(false) }
     // Set when the last fetch failed; bumping `retry` runs it again
     var loadFailed by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf("") }
@@ -87,8 +85,6 @@ fun RatingScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
         if (queue.size >= WINDOW_SIZE) return@LaunchedEffect
         try {
             val data = api.ratingPairs(WINDOW_SIZE, BigShelfApp.settings.showPersonRanks)
-            // Server count only once: later it may lag answers still in flight
-            if (rated == null) rated = data.rated
             loadFailed = false
             queue.addAll(
                 data.pairs
@@ -125,7 +121,6 @@ fun RatingScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
         val loser = pair.items.firstOrNull { it.id != winner.id } ?: return
         answered.add(pair.id)
         queue.remove(pair)
-        rated = (rated ?: 0) + 1
         val answer = Answer(pair, CompletableDeferred())
         history.add(answer)
         if (history.size > UNDO_LIMIT) history.removeAt(0)
@@ -137,7 +132,6 @@ fun RatingScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
                 answer.done.complete(null)
                 toast.error("Failed to save your pick: ${e.reason()}")
                 answered.remove(pair.id)
-                rated = maxOf((rated ?: 1) - 1, 0)
                 history.remove(answer)
                 // Put the pair back so the pick isn't lost, ready to be tapped again
                 if (queue.none { it.id == pair.id }) queue.add(0, pair)
@@ -150,7 +144,6 @@ fun RatingScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
         val last = history.removeLastOrNull() ?: return
         answered.remove(last.pair.id)
         queue.add(0, last.pair)
-        rated = maxOf((rated ?: 1) - 1, 0)
         scope.launch {
             val id = last.done.await() ?: return@launch
             try {
@@ -158,24 +151,6 @@ fun RatingScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
                 refresh()
             } catch (e: Exception) {
                 toast.error("Failed to undo: ${e.reason()}")
-            }
-        }
-    }
-
-    // Forget every answer so the taste is learned from scratch
-    fun reset() {
-        resetting = true
-        scope.launch {
-            try {
-                val cleared = api.resetRating().clearedCount
-                rated = 0
-                history.clear()
-                refresh()
-                toast.success("$cleared answer${if (cleared == 1) "" else "s"} forgotten")
-            } catch (e: Exception) {
-                toast.error("Failed to reset: ${e.reason()}")
-            } finally {
-                resetting = false
             }
         }
     }
@@ -188,7 +163,7 @@ fun RatingScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
         ) {
             BsIconButton(BsIcons.ArrowLeft, "Back", onClick = onBack, tint = BsColors.Foreground)
             Text(
-                rated?.let { "$it votes" } ?: "Rating",
+                "Rating",
                 Modifier.weight(1f).padding(start = 4.dp),
                 style = BsText.Xs.copy(fontFamily = MonoFamily),
                 color = BsColors.Muted,
@@ -197,10 +172,6 @@ fun RatingScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
             // Can't decide: move on without teaching the model anything
             if (current != null) BsIconButton(BsIcons.Shuffle, "Skip this pair", onClick = { queue.remove(current) })
             BsIconButton(BsIcons.ArrowUUpLeft, "Undo the last answer", onClick = ::undo, enabled = history.isNotEmpty())
-            BsIconButton(
-                BsIcons.ArrowCounterClockwise, "Forget every answer",
-                onClick = ::reset, enabled = !resetting && (rated ?: 0) > 0, loading = resetting,
-            )
         }
 
         when {
