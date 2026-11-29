@@ -64,7 +64,12 @@ object EventStream {
                 // Server dropped our backlog (we fell too far behind)
                 "resync" -> PhotoEvents.invalidateAll()
                 "invalidate" -> runCatching {
-                    api.json.parseToJsonElement(data).jsonObject["keys"]!!.jsonArray.map { it.jsonPrimitive.content }
+                    val event = api.json.parseToJsonElement(data).jsonObject
+                    val keys = event["keys"]!!.jsonArray.map { it.jsonPrimitive.content }
+                    // The web merges `photos` (rows edited in place) into its cache; there's no
+                    // shared photo cache here, so a patch still refreshes the photo lists.
+                    // ponytail: refetches like before; patch PhotoEvents' lists if that costs.
+                    if (event["photos"]?.jsonArray?.isNotEmpty() == true) keys + "photos" else keys
                 }.getOrNull()?.let(::add)
             }
         }
