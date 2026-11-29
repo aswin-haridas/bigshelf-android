@@ -1060,7 +1060,8 @@ private fun CropOverlay(image: Photo, onClose: () -> Unit, initialBox: CropBox? 
     val scope = rememberCoroutineScope()
     var box by remember(image.id, initialBox) { mutableStateOf(initialBox ?: CropBox.portrait(w, h)) }
     var saving by remember { mutableStateOf(false) }
-    var confirmReplace by remember { mutableStateOf(false) }
+    // "Replace original" asks for a second tap; moving the crop disarms it
+    var confirmReplace by remember(box) { mutableStateOf(false) }
     // Back leaves crop mode, not the viewer
     BackHandler { if (!saving) onClose() }
 
@@ -1161,18 +1162,13 @@ private fun CropOverlay(image: Photo, onClose: () -> Unit, initialBox: CropBox? 
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             BsButton(onClick = onClose, variant = ButtonVariant.Secondary, enabled = !saving) { Text("Cancel") }
-            BsButton(onClick = { confirmReplace = true }, variant = ButtonVariant.Secondary, enabled = !saving) { Text("Replace original") }
+            BsButton(
+                onClick = { if (confirmReplace) save(replace = true) else confirmReplace = true },
+                variant = if (confirmReplace) ButtonVariant.Danger else ButtonVariant.Secondary,
+                enabled = !saving,
+            ) { Text(if (confirmReplace) "Tap again to replace" else "Replace original") }
             BsButton(onClick = { save(replace = false) }, loading = saving) { Text("Save a copy") }
         }
-    }
-    if (confirmReplace) {
-        ConfirmModal(
-            title = "Replace original",
-            message = "The original photo is deleted and can't be restored.",
-            confirmLabel = "Replace",
-            onConfirm = { save(replace = true) },
-            onClose = { confirmReplace = false },
-        )
     }
 }
 
