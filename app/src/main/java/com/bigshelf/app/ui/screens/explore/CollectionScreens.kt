@@ -229,7 +229,6 @@ fun FilteredPhotosScreen(title: String, filter: PhotoFilter, onBack: () -> Unit,
             isFetchingNextPage = feed.isFetching,
             isError = feed.isError,
             onRetry = feed::retry,
-            totalCount = feed.total,
         )
     }
 
@@ -262,7 +261,6 @@ fun ColorScreen(color: String, onBack: () -> Unit, onOpenPhoto: (String) -> Unit
             isFetchingNextPage = feed.isFetching,
             isError = feed.isError,
             onRetry = feed::retry,
-            totalCount = feed.total,
             // Ranked by how much of the colour, not by date
             groupByDate = false,
         )
@@ -288,7 +286,6 @@ fun TagScreen(tag: String, onBack: () -> Unit, onOpenPhoto: (String) -> Unit, ti
             isFetchingNextPage = feed.isFetching,
             isError = feed.isError,
             onRetry = feed::retry,
-            totalCount = feed.total,
         )
     }
 }

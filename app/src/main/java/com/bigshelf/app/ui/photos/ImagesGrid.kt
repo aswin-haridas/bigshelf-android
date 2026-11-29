@@ -133,7 +133,6 @@ fun ImagesGrid(
     fetchNextPage: (() -> Unit)? = null,
     hasNextPage: Boolean = false,
     isFetchingNextPage: Boolean = false,
-    totalCount: Int? = null,
     groupByDate: Boolean = true,
     // Square mosaic with tall tiles (Instagram Explore) instead of 3:4 tiles; never date-grouped
     explore: Boolean = false,
@@ -246,7 +245,6 @@ fun ImagesGrid(
                     isFetchingNextPage -> FooterText("Loading…", 16.dp)
                     isError -> LoadError(onRetry = onRetry)
                     photos.isEmpty() -> if (showEmptyState) FooterText("No photos found", 64.dp)
-                    !hasNextPage && totalCount != null -> FooterText(photoCount(totalCount), 24.dp, BsText.Xs)
                 }
             }
         }

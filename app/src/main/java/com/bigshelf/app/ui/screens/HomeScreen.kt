@@ -193,7 +193,6 @@ internal fun HomeScreen(
                         isFetchingNextPage = feed.isFetching,
                         isError = feed.isError,
                         onRetry = feed::retry,
-                        totalCount = if (showAi) feed.total else null,
                         header = uploadHeader,
                         showEmptyState = previews.isEmpty(),
                         state = gridState,

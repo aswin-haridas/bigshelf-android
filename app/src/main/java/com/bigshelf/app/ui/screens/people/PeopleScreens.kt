@@ -332,7 +332,6 @@ fun UntaggedScreen(query: QueryState<PhotoPage>, onOpenPhoto: (String) -> Unit, 
         else ImagesGrid(
             photos = query.data?.items.orEmpty(),
             onOpen = { onOpenPhoto(it.id) },
-            totalCount = query.data?.total,
             groupByDate = false,
         )
     }
@@ -388,7 +387,6 @@ fun PersonScreen(personId: String, onBack: () -> Unit, onOpenPhoto: (String) -> 
             else -> ImagesGrid(
                 photos = data.items,
                 onOpen = { onOpenPhoto(it.id) },
-                totalCount = data.total,
                 groupByDate = false,
                 header = {
                     // This endpoint's person has no cover, so fall back to their face in the first photo
@@ -481,7 +479,6 @@ fun FacePhotosScreen(faceId: String, onBack: () -> Unit, onOpenPhoto: (String) -
             else -> ImagesGrid(
                 photos = data.items,
                 onOpen = { onOpenPhoto(it.id) },
-                totalCount = data.total,
                 groupByDate = false,
                 header = {
                     ProfileHeader(faceImageSrc(data.face), data.face.faceName ?: "Untagged face", data.items, data.total) {

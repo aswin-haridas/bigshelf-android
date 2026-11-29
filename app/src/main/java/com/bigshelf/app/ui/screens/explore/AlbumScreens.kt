@@ -204,7 +204,6 @@ fun AlbumScreen(albumId: String, onBack: () -> Unit, onNavigate: (String) -> Uni
             isFetchingNextPage = feed.isFetching,
             isError = feed.isError,
             onRetry = feed::retry,
-            totalCount = feed.total,
             // Keep the stored album order across pages.
             groupByDate = false,
             header = if (subAlbums.isEmpty()) null else {

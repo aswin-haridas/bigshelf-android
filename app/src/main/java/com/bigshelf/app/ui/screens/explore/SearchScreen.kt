@@ -272,7 +272,6 @@ private fun Results(q: String, onNavigate: (String) -> Unit, onOpenPhoto: (Strin
         isFetchingNextPage = photos.isLoading,
         isError = photos.isError,
         onRetry = photos::refetch,
-        totalCount = if (photos.isLoading) null else results.size,
         groupByDate = false,
         header = {
             if (personHits.isNotEmpty() || albumHits.isNotEmpty() || placeHits.isNotEmpty() || colorHits.isNotEmpty()) {
@@ -306,7 +305,6 @@ private fun ImageResults(image: Uri, onClear: () -> Unit, onOpenPhoto: (String) 
         isFetchingNextPage = matches.isLoading,
         isError = matches.isError,
         onRetry = matches::refetch,
-        totalCount = if (matches.isLoading) null else results.size,
         // Ranked by similarity, so no date grouping
         groupByDate = false,
         header = {
