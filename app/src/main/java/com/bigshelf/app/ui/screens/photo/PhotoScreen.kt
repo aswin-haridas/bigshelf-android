@@ -879,12 +879,8 @@ private fun FaceTagModal(
     var query by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
 
-    // The face's own guess first; else ask the backend for one from the filename
-    var suggested by remember { mutableStateOf(face?.suggestedName?.trim()?.ifEmpty { null }) }
-    LaunchedEffect(photo.id) {
-        if (suggested == null && currentName == null) suggested = runCatching { api.suggestName(photo.id) }.getOrNull()
-    }
-    val suggestedName = suggested?.let(::cleanName)?.ifEmpty { null }
+    // The face's own guess, if it has one
+    val suggestedName = face?.suggestedName?.trim()?.let(::cleanName)?.ifEmpty { null }
 
     // Debounced server-side search; a whole-photo tag ranks people by look-alike photos instead
     var people by remember { mutableStateOf<List<com.bigshelf.app.data.Person>?>(null) }

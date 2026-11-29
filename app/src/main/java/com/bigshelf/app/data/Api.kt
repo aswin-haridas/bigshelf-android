@@ -489,10 +489,6 @@ class Api(context: Context, val baseUrl: String) {
     suspend fun photoFaceAction(photoId: String, faceIndex: Int, action: String) =
         send("POST", "/api/v1/photos/$photoId/faces/$faceIndex/$action", PhotoFaceResult.serializer())
 
-    /** A name guessed from the photo's filename, matched against existing people. */
-    suspend fun suggestName(photoId: String) =
-        get("/api/v1/photos/$photoId/suggest-name", SuggestedName.serializer()).suggestedName
-
     // ---------- Composer ----------
 
     /**

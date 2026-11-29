@@ -78,8 +78,8 @@ data class Photo(
     val people: List<PhotoPersonTag>? = null,
     // Organize > Dates only: how taken_at was guessed (filename / scene / upload) and how sure
 ) {
-    /** Same fallback as web `withIsAi`: server flag, else the ChatGPT filename rule. */
-    val isAiImage get() = isAi || filename.lowercase().startsWith("chatgpt")
+    /** The server's AI flag (the visual detector or a user mark), like web `withIsAi`. */
+    val isAiImage get() = isAi
 
     /** Web `isProcessing`: any pipeline stage currently running. */
     val isProcessing: Boolean
@@ -448,9 +448,6 @@ data class PhotoFaceResult(
     val photo: Photo,
     @SerialName("auto_tagged_count") val autoTaggedCount: Int = 0,
 )
-
-@Serializable
-data class SuggestedName(@SerialName("suggested_name") val suggestedName: String? = null)
 
 @Serializable
 data class ClusterResult(@SerialName("auto_assigned_to_people") val autoAssignedToPeople: Int = 0)
