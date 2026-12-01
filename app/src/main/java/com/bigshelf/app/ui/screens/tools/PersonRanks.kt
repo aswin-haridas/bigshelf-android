@@ -22,9 +22,8 @@ internal fun rememberPersonRanks(): Map<String, Int>? {
     val people = rememberQuery(invalidatedBy = setOf("people"), active = BigShelfApp.settings.showPersonRanks) {
         BigShelfApp.api.people().items
     }.data ?: return null
-    val scores = people.mapNotNull { it.tasteScore }.distinct().sortedDescending()
     return people.mapNotNull { person ->
-        person.tasteScore?.let { person.id to (scores.indexOf(it) + 1) }
+        person.rank?.let { person.id to it }
     }.toMap()
 }
 

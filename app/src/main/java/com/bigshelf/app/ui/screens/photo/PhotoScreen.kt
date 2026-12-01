@@ -707,7 +707,7 @@ private fun InfoSheet(
                 InfoField(if (image.takenAt != null) "Taken" else "Uploaded") { Text(date, style = BsText.Sm, color = BsColors.MutedSoft) }
             }
             image.tasteScore?.let { score ->
-                InfoField("Taste score") { Text(String.format(Locale.US, "%.1f / 10", score), style = BsText.Sm, color = BsColors.MutedSoft) }
+                InfoField("Taste score") { Text(String.format(Locale.US, "%.1f", score), style = BsText.Sm, color = BsColors.MutedSoft) }
             }
             image.aiScore?.let { score ->
                 InfoField("AI likelihood") { Text("${Math.round(score * 100)}%", style = BsText.Sm, color = BsColors.MutedSoft) }

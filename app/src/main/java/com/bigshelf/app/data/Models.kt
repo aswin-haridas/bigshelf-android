@@ -62,7 +62,7 @@ data class Photo(
     @SerialName("ai_source") val aiSource: String? = null,
     // Detail-only: 0-1 chance the AI detector gives that it is AI; null until it has run
     @SerialName("ai_score") val aiScore: Double? = null,
-    // Taste score out of 10 (how much you like it) from the taste model (detail only); null until trained
+    // Taste score including point adjustments; null until scored
     @SerialName("taste_score") val tasteScore: Double? = null,
     @SerialName("is_favorite") val isFavorite: Boolean = false,
     @SerialName("is_video") val isVideo: Boolean = false,
@@ -137,7 +137,7 @@ data class Person(
     @SerialName("photo_count") val photoCount: Int = 0,
     val cover: FaceCover? = null,
     @SerialName("is_skipped") val isSkipped: Boolean = false,
-    // Average taste score of their photos (out of 10); null until any is rated
+    val rank: Int? = null,
     @SerialName("taste_score") val tasteScore: Double? = null,
 )
 
@@ -400,6 +400,7 @@ data class PhotoReviewQuestion(
     val photos: List<Photo>,
     val detail: String = "",
     val score: Double? = null,
+    val image: String? = null,
 )
 
 /** Organize's Clean up: photos scored under the cut-off; [nextBefore] is null once the library runs out. */

@@ -269,8 +269,8 @@ fun SettingsScreen(onBack: () -> Unit) {
         SettingsCard {
             ToggleRow("AI images on Home", "Show ChatGPT images in the Home grid.", settings.showAi, settings::updateShowAi)
             ToggleRow(
-                "Show person ranks",
-                "Show tagged people’s rank by average photo taste score in Swipe and Rating.",
+                "Profile ranks in Swipe and Rating",
+                null,
                 settings.showPersonRanks,
                 settings::updateShowPersonRanks,
                 divider = true,

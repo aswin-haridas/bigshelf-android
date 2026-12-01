@@ -203,7 +203,13 @@ class Api(context: Context, val baseUrl: String) {
         body: RequestBody? = null,
     ): Pair<String, Headers> = withContext(Dispatchers.IO) {
         val httpUrl = url(path).toHttpUrl().newBuilder().apply {
-            params.forEach { (k, v) -> if (v != null) addQueryParameter(k, v.toString()) }
+            params.forEach { (key, value) ->
+                when (value) {
+                    is List<*> -> value.forEach { addQueryParameter(key, it.toString()) }
+                    null -> Unit
+                    else -> addQueryParameter(key, value.toString())
+                }
+            }
         }.build()
         val requestBody = body ?: if (method == "GET" || method == "DELETE") null else ByteArray(0).toRequestBody(null)
         val request = Request.Builder().url(httpUrl).method(method, requestBody).apply {
@@ -435,7 +441,8 @@ class Api(context: Context, val baseUrl: String) {
 
     suspend fun facePhotos(id: String) = get("/api/v1/faces/$id/photos", FacePhotos.serializer())
 
-    suspend fun faceReview() = get("/api/v1/faces/confirmations", FaceReview.serializer())
+    suspend fun faceReview(skip: List<String> = emptyList()) =
+        get("/api/v1/faces/confirmations", FaceReview.serializer(), mapOf("skip" to skip))
 
     /** Submit one grid screen; the response is the next one. */
     suspend fun resolveFaceReview(
@@ -622,7 +629,7 @@ class Api(context: Context, val baseUrl: String) {
     suspend fun organize(limit: Int) =
         get("/api/v1/photos/organize", MapSerializer(String.serializer(), Bucket.serializer()), mapOf("limit" to limit))
 
-    suspend fun matchFeedbackPair(signal: String, skip: String?) =
+    suspend fun matchFeedbackPair(signal: String, skip: List<String>) =
         get("/api/v1/match-feedback", ListSerializer(Photo.serializer()), mapOf("signal" to signal, "skip" to skip))
 
     suspend fun saveMatchFeedback(photoIds: List<String>, signal: String, answer: Boolean) = sendUnit(
@@ -633,7 +640,7 @@ class Api(context: Context, val baseUrl: String) {
         },
     )
 
-    suspend fun reviewQuestion(kind: String, skip: String?) =
+    suspend fun reviewQuestion(kind: String, skip: List<String>) =
         get("/api/v1/review", PhotoReviewQuestion.serializer().nullable, mapOf("kind" to kind, "skip" to skip))
 
     suspend fun saveReviewAnswer(question: PhotoReviewQuestion, answer: Boolean) = sendUnit(

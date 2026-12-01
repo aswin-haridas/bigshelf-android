@@ -49,10 +49,8 @@ import com.bigshelf.app.ui.theme.BsText
 import com.bigshelf.app.ui.theme.MonoFamily
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 
-private const val ROUND_SIZE = 5
-
-// Same order as the web Organize review. Match questions use the server's signal filter.
 internal enum class OrganizeKind(val question: String, val isMatch: Boolean = false) {
     OUTFIT("Are they wearing the same outfit?", isMatch = true),
     PERSON("Is it the same person in both photos?", isMatch = true),
@@ -60,26 +58,28 @@ internal enum class OrganizeKind(val question: String, val isMatch: Boolean = fa
     COLLAGE("Is this a collage of several photos?"),
     BIN("Is this photo bad enough to bin?"),
     DUPLICATE("Are these copies of the same photo?"),
+    IS_FACE("Is this a face?"),
     FACE("");
 
-    val next get() = entries[(ordinal + 1) % entries.size]
     val apiName get() = name.lowercase()
 }
 
-internal data class OrganizeRound(
-    val kind: OrganizeKind = OrganizeKind.OUTFIT,
-    val count: Int = 0,
-    val skip: String? = null,
-) {
-    fun forKind(loaded: OrganizeKind) = if (loaded == kind) this else OrganizeRound(loaded)
+internal class OrganizeQueue(private val random: Random = Random.Default) {
+    private var pending = emptyList<OrganizeKind>()
 
-    fun advance(skip: String?): OrganizeRound =
-        if (count + 1 == ROUND_SIZE) OrganizeRound(kind.next) else copy(count = count + 1, skip = skip)
+    fun batches(): List<List<OrganizeKind>> =
+        listOf(pending, OrganizeKind.entries.filterNot(pending::contains).shuffled(random))
+
+    fun consume(order: List<OrganizeKind>, index: Int) {
+        pending = order.drop(index + 1)
+    }
 }
 
 private data class ReviewImage(val source: String?, val description: String, val caption: String? = null)
 
 private data class ReviewPrompt(
+    val kind: OrganizeKind,
+    val skipId: String,
     val question: String,
     val images: List<ReviewImage>,
     val photos: List<Photo> = emptyList(),
@@ -88,8 +88,8 @@ private data class ReviewPrompt(
 
 private class OrganizeReviewModel : ViewModel() {
     private val api = BigShelfApp.api
-    var round by mutableStateOf(OrganizeRound())
-        private set
+    private val queue = OrganizeQueue()
+    private val skipped = mutableMapOf<OrganizeKind, MutableSet<String>>()
     var prompt by mutableStateOf<ReviewPrompt?>(null)
         private set
     var loading by mutableStateOf(false)
@@ -103,10 +103,17 @@ private class OrganizeReviewModel : ViewModel() {
         load()
     }
 
-    fun retry() = load(round.copy(skip = null))
+    fun retry() = load()
 
-    fun nextKind() {
-        if (!saving && prompt != null) load(OrganizeRound(round.kind.next))
+    fun skipQuestion() {
+        val current = prompt ?: return
+        if (saving) return
+        skip(current)
+        load()
+    }
+
+    private fun skip(question: ReviewPrompt) {
+        skipped.getOrPut(question.kind) { linkedSetOf() }.add(question.skipId)
     }
 
     fun answer(value: Boolean?) {
@@ -116,7 +123,8 @@ private class OrganizeReviewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 current.save(value)
-                load(round.advance(current.photos.firstOrNull()?.id))
+                if (value == null) skip(current)
+                load()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -127,49 +135,53 @@ private class OrganizeReviewModel : ViewModel() {
         }
     }
 
-    private fun load(start: OrganizeRound = round) {
+    private fun load() {
         if (loading) return
-        round = start
         prompt = null
         loadFailed = false
         loading = true
         viewModelScope.launch {
             try {
-                var kind = start.kind
-                repeat(OrganizeKind.entries.size) {
-                    val candidate = start.forKind(kind)
-                    val question = fetch(candidate)
-                    if (question != null) {
-                        round = candidate
-                        prompt = question
-                        return@launch
+                var failed = false
+                for (order in queue.batches()) {
+                    for ((index, kind) in order.withIndex()) {
+                        val question = try {
+                            fetch(kind, skipped[kind].orEmpty().toList().takeLast(100))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            failed = true
+                            null
+                        }
+                        if (question != null) {
+                            queue.consume(order, index)
+                            prompt = question
+                            return@launch
+                        }
                     }
-                    kind = kind.next
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                loadFailed = true
+                loadFailed = failed
             } finally {
                 loading = false
             }
         }
     }
 
-    private suspend fun fetch(candidate: OrganizeRound): ReviewPrompt? {
-        val kind = candidate.kind
+    private suspend fun fetch(kind: OrganizeKind, skip: List<String>): ReviewPrompt? {
         if (kind.isMatch) {
-            val photos = api.matchFeedbackPair(kind.apiName, candidate.skip)
+            val photos = api.matchFeedbackPair(kind.apiName, skip)
             if (photos.size != 2) return null
             return photoPrompt(kind, photos) { answer ->
                 api.saveMatchFeedback(photos.map { it.id }, kind.apiName, answer)
-                PhotoEvents.invalidate("people", "triptych")
+                PhotoEvents.invalidate("people", "triplets")
             }
         }
         if (kind == OrganizeKind.FACE) {
-            val batch = api.faceReview().batch ?: return null
+            val batch = api.faceReview(skip).batch ?: return null
             val face = batch.faces.firstOrNull() ?: return null
             return ReviewPrompt(
+                kind = kind,
+                skipId = face.faceId,
                 question = "Is this ${batch.personName} too?",
                 images = listOf(
                     ReviewImage(batch.reference.faceThumbnail, batch.personName, batch.personName),
@@ -185,21 +197,23 @@ private class OrganizeReviewModel : ViewModel() {
                 PhotoEvents.invalidate("face-confirmations", "faces", "people", "photos")
             }
         }
-        val review = api.reviewQuestion(kind.apiName, candidate.skip) ?: return null
+        val review = api.reviewQuestion(kind.apiName, skip) ?: return null
         if (review.photos.isEmpty()) return null
-        return photoPrompt(kind, review.photos) { answer ->
+        return photoPrompt(kind, review.photos, review.image) { answer ->
             api.saveReviewAnswer(review, answer)
-            PhotoEvents.invalidate("organize", "tags", "duplicates", "photos")
+            PhotoEvents.invalidate("organize", "tags", "duplicates", "photos", "faces", "people")
         }
     }
 
-    private fun photoPrompt(kind: OrganizeKind, photos: List<Photo>, save: suspend (Boolean) -> Unit) =
+    private fun photoPrompt(kind: OrganizeKind, photos: List<Photo>, image: String? = null, save: suspend (Boolean) -> Unit) =
         ReviewPrompt(
+            kind = kind,
+            skipId = photos.first().id,
             question = kind.question,
-            images = photos.map { ReviewImage(it.imageSrc, it.title ?: it.filename) },
+            images = image?.let { listOf(ReviewImage(it, "Detected face")) }
+                ?: photos.map { ReviewImage(it.imageSrc, it.title ?: it.filename) },
             photos = photos,
         ) { answer ->
-            // Not sure skips photo questions without recording a label.
             if (answer != null) save(answer)
         }
 }
@@ -211,22 +225,18 @@ fun OrganizeScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
     BackHandler(review.saving) {}
 
     val prompt = review.prompt
-    // One slim toolbar row so the photos get nearly the whole screen
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             BsIconButton(BsIcons.ArrowLeft, "Exit Organize", onBack, enabled = !review.saving, tint = BsColors.Foreground)
             Text(
-                if (prompt != null) {
-                    val prefix = if (review.round.kind.isMatch) "Pair " else ""
-                    "${prefix}${review.round.count + 1} of $ROUND_SIZE"
-                } else "Organize",
+                "Organize",
                 Modifier.weight(1f).padding(start = 4.dp),
                 style = BsText.Xs.copy(fontFamily = MonoFamily),
                 color = BsColors.Muted,
                 maxLines = 1,
             )
             if (prompt != null) {
-                BsButton(review::nextKind, variant = ButtonVariant.Ghost, enabled = !review.saving) {
+                BsButton(review::skipQuestion, variant = ButtonVariant.Ghost, enabled = !review.saving) {
                     Text("Next question")
                     BsIcon(BsIcons.ArrowRight, size = 16.dp)
                 }
@@ -241,7 +251,6 @@ fun OrganizeScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
             ) {
                 EmptyState(
                     if (review.loadFailed) "Couldn’t load a question" else "Nothing to review",
-                    description = if (review.loadFailed) "Try loading again." else "Questions come from processed photos in your library.",
                 )
                 BsButton(review::retry, variant = ButtonVariant.Secondary) { Text("Try again") }
             }

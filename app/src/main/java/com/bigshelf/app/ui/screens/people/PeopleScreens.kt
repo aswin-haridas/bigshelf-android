@@ -106,15 +106,12 @@ private fun PeopleHeader(active: PeopleTab, onTab: (PeopleTab) -> Unit, below: @
     }
 }
 
-/** Port of people-grid.tsx: tabs, people search, named people with photos. */
 @Composable
 fun PeopleScreen(query: QueryState<PersonList>, onPerson: (String) -> Unit, onTab: (PeopleTab) -> Unit) {
     var search by rememberSaveable { mutableStateOf("") }
-    // Hide people with no photos left (e.g. all their photos were binned). Hottest first;
-    // the stable sort keeps unrated people in the server's name order at the end.
     val people = query.data?.items.orEmpty().filter {
-        it.photoCount > 0 && it.name.lowercase().contains(search.trim().lowercase())
-    }.sortedByDescending { it.tasteScore ?: -1.0 }
+        it.name.lowercase().contains(search.trim().lowercase())
+    }
 
     Column(Modifier.fillMaxSize()) {
         PeopleHeader(PeopleTab.People, onTab) {
