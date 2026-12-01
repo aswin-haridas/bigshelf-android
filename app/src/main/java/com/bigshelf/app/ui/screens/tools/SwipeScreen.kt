@@ -90,7 +90,7 @@ private enum class Verdict(val label: String, val color: Color, val icon: ImageV
     Keep("Keep", BsColors.Success, BsIcons.Check),
     Bin("Bin", BsColors.Danger, BsIcons.Trash),
     Favorite("Favourite", BsColors.Favorite, BsIcons.Heart),
-    Rework("Rework", BsColors.Warning, BsIcons.Wrench),
+    Rework("Lower score", BsColors.Warning, BsIcons.MinusCircle),
 }
 
 // Which verdict a drag is heading for, and how far there it is (1 = past the threshold)

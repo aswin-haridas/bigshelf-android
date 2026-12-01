@@ -40,7 +40,7 @@ class FeedAndSwipeTest {
         assertEquals(photos.map { it.id }, posts.flatMap { it.photos }.map { it.id })
     }
 
-    @Test fun quickKeepsGainMoreTasteAndReworkLosesTaste() {
+    @Test fun quickKeepsAreUnderOneAndAHalfSeconds() {
         assertEquals(true, isQuickKeep(1499))
         assertEquals(false, isQuickKeep(1500))
         assertEquals(false, isQuickKeep(10000))

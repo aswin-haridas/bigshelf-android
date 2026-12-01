@@ -119,7 +119,7 @@ fun RatingScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
     // The user likes `winner` more: show the next pair at once, the server catches up
     fun pick(pair: RatingPair, winner: Photo) {
         val loser = pair.items.firstOrNull { it.id != winner.id } ?: return
-        answered.add(pair.id)
+        if (!answered.add(pair.id)) return
         queue.remove(pair)
         val answer = Answer(pair, CompletableDeferred())
         history.add(answer)
