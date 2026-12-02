@@ -116,14 +116,30 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                         var message: String? = null
                         var keep = false
                         try {
-                            val jobId = lanes.withPermit {
+                            // Keep the payload until import settles; .part sidecars are excluded by items().
+                            val receipt = File(file.parentFile, "accepted.part")
+                            val accepted = withContext(Dispatchers.IO) {
+                                if (receipt.exists()) receipt.readText() else null
+                            }
+                            val jobId = accepted ?: lanes.withPermit {
                                 val hash = withContext(Dispatchers.IO) { backup.sha256(uri) }
                                 if (!lock.withLock { hashes.add(hash) }) throw ApiException(409, "Duplicate")
-                                api.queueUpload(uri, hash, albumId) { UploadStore.onProgress(id, it) }
+                                val job = api.queueUpload(uri, hash, albumId) { UploadStore.onProgress(id, it) }
+                                withContext(Dispatchers.IO) {
+                                    val temp = File(file.parentFile, "receipt-tmp.part")
+                                    temp.writeText(job)
+                                    if (!temp.renameTo(receipt)) throw IOException("Couldn't save upload receipt")
+                                }
+                                job
                             }
-                            // Bytes are on the server now; a re-run would only get a 409
-                            withContext(Dispatchers.IO) { UploadQueue.remove(applicationContext, id) }
-                            photoId = api.awaitUpload(jobId)
+                            try {
+                                photoId = api.awaitUpload(jobId)
+                            } catch (e: ApiException) {
+                                // Server forgot or expired the job: we still have the bytes, send them again
+                                if (e.code != 404 && e.code != 410) throw e
+                                withContext(Dispatchers.IO) { receipt.delete() }
+                                throw ApiException(503, "Upload will be sent again")
+                            }
                             outcome = UploadStore.Outcome.Added
                         } catch (e: CancellationException) {
                             throw e

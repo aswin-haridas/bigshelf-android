@@ -804,7 +804,8 @@ class Api(context: Context, val baseUrl: String) {
         return when (result.status) {
             "success" -> result.photoId
             "duplicate" -> throw ApiException(409, "Already in your library")
-            "rejected" -> throw RejectedUploadException(result.error ?: "The server could not read this file")
+            "rejected", "failed" -> throw RejectedUploadException(result.error ?: "The server could not import this file")
+            "expired" -> throw ApiException(410, "The server dropped this upload")
             else -> throw ApiException(503, result.error ?: "Upload could not be confirmed")
         }
     }
