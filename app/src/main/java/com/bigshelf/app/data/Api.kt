@@ -681,11 +681,13 @@ class Api(context: Context, val baseUrl: String) {
     suspend fun undoSwipe(id: String) = sendUnit("DELETE", "/api/v1/rating/swipe/verdict/$id")
 
     /** [winnerId] is liked more than [loserId]; returns the stored answer's id for Undo. */
-    suspend fun compare(winnerId: String, loserId: String) = send(
+    suspend fun compare(winnerId: String, loserId: String, winnerPersonId: String?, loserPersonId: String?) = send(
         "POST", "/api/v1/rating/compare", CompareResponse.serializer(),
         buildJsonObject {
             put("winner_id", winnerId)
             put("loser_id", loserId)
+            put("winner_person_id", winnerPersonId)
+            put("loser_person_id", loserPersonId)
         },
     ).id
 

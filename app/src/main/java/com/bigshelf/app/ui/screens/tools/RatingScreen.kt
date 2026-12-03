@@ -126,7 +126,7 @@ fun RatingScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
         if (history.size > UNDO_LIMIT) history.removeAt(0)
         scope.launch {
             try {
-                answer.done.complete(api.compare(winner.id, loser.id))
+                answer.done.complete(api.compare(winner.id, loser.id, winner.profile?.id, loser.profile?.id))
                 refresh()
             } catch (e: Exception) {
                 answer.done.complete(null)
