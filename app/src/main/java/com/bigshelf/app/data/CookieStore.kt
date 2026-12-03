@@ -9,12 +9,13 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 /**
  * Persists the HttpOnly refresh cookie so Android stays signed in across restarts.
  */
-class PersistentCookieJar(context: Context, private val baseUrl: String) : CookieJar {
+class PersistentCookieJar(context: Context, baseUrl: String) : CookieJar {
     private val prefs = context.getSharedPreferences("bigshelf-cookies", Context.MODE_PRIVATE)
     private val cookies = mutableListOf<Cookie>()
 
+    private val origin = baseUrl.toHttpUrl()
+
     init {
-        val origin = baseUrl.toHttpUrl()
         prefs.getStringSet(KEY, emptySet())!!
             .mapNotNull { Cookie.parse(origin, it) }
             .filter { it.expiresAt > System.currentTimeMillis() }
@@ -23,6 +24,7 @@ class PersistentCookieJar(context: Context, private val baseUrl: String) : Cooki
 
     @Synchronized
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        if (!origin.sameOrigin(url)) return
         for (cookie in cookies) {
             this.cookies.removeAll { it.name == cookie.name && it.domain == cookie.domain && it.path == cookie.path }
             // An already-expired cookie is how the server deletes one (logout)
@@ -33,6 +35,7 @@ class PersistentCookieJar(context: Context, private val baseUrl: String) : Cooki
 
     @Synchronized
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        if (!origin.sameOrigin(url)) return emptyList()
         val now = System.currentTimeMillis()
         cookies.removeAll { it.expiresAt <= now }
         return cookies.filter { it.matches(url) }

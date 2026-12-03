@@ -31,6 +31,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.Headers
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
@@ -111,7 +112,7 @@ class Api(context: Context, val baseUrl: String) {
         coerceInputValues = true
     }
     private val jsonType = "application/json".toMediaType()
-    private val apiHost = baseUrl.toHttpUrl().host
+    internal val origin = baseUrl.toHttpUrl()
 
     val cookieJar = PersistentCookieJar(appContext, baseUrl)
 
@@ -136,7 +137,7 @@ class Api(context: Context, val baseUrl: String) {
         .addInterceptor { chain ->
             val request = chain.request()
             val token = accessToken
-            if (token != null && request.url.host == apiHost && request.header("Authorization") == null) {
+            if (token != null && origin.sameOrigin(request.url) && request.header("Authorization") == null) {
                 chain.proceed(request.newBuilder().header("Authorization", "Bearer $token").build())
             } else {
                 chain.proceed(request)
@@ -148,7 +149,7 @@ class Api(context: Context, val baseUrl: String) {
             // Only our API, never login/signup/refresh themselves, and only one retry
             val authCall = path == "/api/v1/auth/login" || path == "/api/v1/auth/signup" ||
                 path == "/api/v1/auth/refresh" || path == "/api/v1/auth/logout"
-            if (request.url.host != apiHost || authCall || response.priorResponse != null) {
+            if (!origin.sameOrigin(request.url) || authCall || response.priorResponse != null) {
                 return@authenticator null
             }
             val token = refreshBlocking(request.header("Authorization")) ?: return@authenticator null
@@ -837,3 +838,5 @@ class Api(context: Context, val baseUrl: String) {
     }
 }
 
+internal fun HttpUrl.sameOrigin(other: HttpUrl) =
+    scheme == other.scheme && host == other.host && port == other.port

@@ -1,14 +1,39 @@
 package com.bigshelf.app
 
+import android.app.DownloadManager
 import com.bigshelf.app.data.CropBox
 import com.bigshelf.app.data.CropCorner
 import com.bigshelf.app.data.FaceList
 import com.bigshelf.app.data.Person
+import com.bigshelf.app.data.downloadsFinished
+import com.bigshelf.app.data.sameOrigin
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class WebParityTest {
+    @Test fun archiveWaitsForEveryDownloadToSucceed() {
+        val saved = DownloadManager.STATUS_SUCCESSFUL
+        assertEquals(true, downloadsFinished(2, sequenceOf(saved, saved)))
+        assertEquals(false, downloadsFinished(2, sequenceOf(saved, DownloadManager.STATUS_RUNNING)))
+        assertThrows(IllegalStateException::class.java) {
+            downloadsFinished(2, sequenceOf(saved, DownloadManager.STATUS_FAILED))
+        }
+        assertThrows(IllegalStateException::class.java) {
+            downloadsFinished(2, sequenceOf(saved))
+        }
+    }
+
+    @Test fun mediaCredentialsUseTheConfiguredOrigin() {
+        val origin = "https://photos.example".toHttpUrl()
+        assertEquals(true, origin.sameOrigin("https://photos.example:443/image".toHttpUrl()))
+        for (url in listOf("https://media.example", "http://photos.example", "https://photos.example:8443")) {
+            assertEquals(false, origin.sameOrigin(url.toHttpUrl()))
+        }
+    }
+
     @Test fun renameResponseCanIdentifyTheSurvivingProfile() {
         val response = Json { ignoreUnknownKeys = true }.decodeFromString<Person>(
             """{"id":"survivor","name":"Sam","photo_count":24,"merged":true}""",
