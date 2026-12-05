@@ -110,7 +110,7 @@ private fun PeopleHeader(active: PeopleTab, onTab: (PeopleTab) -> Unit, below: @
 fun PeopleScreen(query: QueryState<PersonList>, onPerson: (String) -> Unit, onTab: (PeopleTab) -> Unit) {
     var search by rememberSaveable { mutableStateOf("") }
     val people = query.data?.items.orEmpty().filter {
-        it.name.lowercase().contains(search.trim().lowercase())
+        it.photoCount > 0 && it.name.lowercase().contains(search.trim().lowercase())
     }
 
     Column(Modifier.fillMaxSize()) {
