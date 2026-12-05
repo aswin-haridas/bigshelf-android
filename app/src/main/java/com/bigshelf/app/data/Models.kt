@@ -421,6 +421,7 @@ data class FaceReviewItem(
     @SerialName("photo_id") val photoId: String,
     @SerialName("face_thumbnail") val faceThumbnail: String? = null,
     @SerialName("photo_thumbnail") val photoThumbnail: String? = null,
+    @SerialName("likely_wrong") val likelyWrong: Boolean = false,
 )
 
 /** One grid screen: "Are these all [personName]?" */

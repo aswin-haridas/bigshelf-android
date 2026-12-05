@@ -182,7 +182,8 @@ private class OrganizeReviewModel : ViewModel() {
             return ReviewPrompt(
                 kind = kind,
                 skipId = face.faceId,
-                question = "Is this ${batch.personName} too?",
+                question = if (face.likelyWrong) "This is likely someone else. Is this ${batch.personName}?"
+                    else "Is this ${batch.personName} too?",
                 images = listOf(
                     ReviewImage(batch.reference.faceThumbnail, batch.personName, batch.personName),
                     ReviewImage(face.faceThumbnail ?: face.photoThumbnail, "Suggested face"),
