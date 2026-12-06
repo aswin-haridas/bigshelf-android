@@ -10,7 +10,8 @@ import coil3.key.Keyer
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.bigshelf.app.data.Api
-import com.bigshelf.app.data.Backup
+import androidx.core.app.NotificationManagerCompat
+import androidx.work.WorkManager
 import com.bigshelf.app.data.Updater
 import com.bigshelf.app.data.ViewSettings
 
@@ -20,7 +21,12 @@ class BigShelfApp : Application(), SingletonImageLoader.Factory {
         instance = this
         api = Api(this, BuildConfig.API_URL)
         settings = ViewSettings(this)
-        backup = Backup(this)
+        // Existing installs can have a periodic gallery backup scheduled by an older version.
+        WorkManager.getInstance(this).cancelUniqueWork("backup")
+        NotificationManagerCompat.from(this).apply {
+            cancel(1)
+            cancel(2)
+        }
         Updater.schedule(this)
     }
 
@@ -50,8 +56,6 @@ class BigShelfApp : Application(), SingletonImageLoader.Factory {
         lateinit var api: Api
             private set
         lateinit var settings: ViewSettings
-            private set
-        lateinit var backup: Backup
             private set
     }
 }

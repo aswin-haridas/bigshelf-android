@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -86,18 +88,21 @@ private const val QUICK_KEEP_MS = 1500L
 // How far a drag must travel to count as a swipe
 private val THRESHOLD = 100.dp
 
-private enum class Verdict(val label: String, val color: Color, val icon: ImageVector) {
-    Keep("Keep", BsColors.Success, BsIcons.Check),
-    Bin("Bin", BsColors.Danger, BsIcons.Trash),
-    Favorite("Favourite", BsColors.Favorite, BsIcons.Heart),
-    Rework("Lower score", BsColors.Warning, BsIcons.MinusCircle),
+internal enum class Verdict(val label: String, val color: Color, val icon: ImageVector, val apiValue: String?) {
+    Skip("Skip", BsColors.Muted, BsIcons.ArrowLeft, null),
+    RaiseScore("Raise score", BsColors.Success, BsIcons.Plus, "raise_score"),
+    Keep("Keep", BsColors.Success, BsIcons.Check, "keep"),
+    Bin("Bin", BsColors.Danger, BsIcons.Trash, "bin"),
+    Favorite("Favourite", BsColors.Favorite, BsIcons.Heart, "favorite"),
+    Rework("Lower score", BsColors.Warning, BsIcons.MinusCircle, "rework"),
 }
 
 // Which verdict a drag is heading for, and how far there it is (1 = past the threshold)
-private fun leanOf(o: Offset, threshold: Float): Pair<Verdict, Float>? = when {
+internal fun leanOf(o: Offset, threshold: Float): Pair<Verdict, Float>? = when {
     -o.y > abs(o.x) -> Verdict.Rework to -o.y / threshold
-    o.x > 0f -> Verdict.Keep to o.x / threshold
-    o.x < 0f -> Verdict.Bin to -o.x / threshold
+    o.y > abs(o.x) -> null
+    o.x > 0f -> Verdict.RaiseScore to o.x / threshold
+    o.x < 0f -> Verdict.Skip to -o.x / threshold
     else -> null
 }
 
@@ -168,14 +173,15 @@ fun SwipeScreen(onBack: () -> Unit) {
     // Advance immediately and let the write finish even if the user leaves the screen.
     fun swipe(photo: Photo, verdict: Verdict) {
         if (!queue.remove(photo)) return
-        val quick = verdict == Verdict.Keep && isQuickKeep(SystemClock.elapsedRealtime() - shownAt)
         val entry = Swipe(UUID.randomUUID().toString(), photo)
         count++
         history.add(entry)
         if (history.size > SWIPE_UNDO_LIMIT) history.removeAt(0)
+        val apiValue = verdict.apiValue ?: return
+        val quick = verdict == Verdict.Keep && isQuickKeep(SystemClock.elapsedRealtime() - shownAt)
         entry.write = scope.launch(NonCancellable) {
             try {
-                api.recordSwipe(entry.id, photo.id, verdict.name.lowercase(), quick)
+                api.recordSwipe(entry.id, photo.id, apiValue, quick)
                 entry.saved = true
                 refresh()
             } catch (_: Exception) {
@@ -189,10 +195,16 @@ fun SwipeScreen(onBack: () -> Unit) {
     fun undo() {
         val last = history.lastOrNull() ?: return
         if (undoing) return
+        val write = last.write
+        if (write == null) {
+            history.remove(last)
+            restore(last.photo)
+            return
+        }
         undoing = true
         scope.launch(NonCancellable) {
             try {
-                last.write?.join()
+                write.join()
                 if (!last.saved) return@launch
                 api.undoSwipe(last.id)
                 history.remove(last)
@@ -213,6 +225,24 @@ fun SwipeScreen(onBack: () -> Unit) {
             leading = { BsIconButton(BsIcons.ArrowLeft, "Back", onClick = onBack, tint = BsColors.Foreground) },
         ) {
             BsIconButton(BsIcons.ArrowUUpLeft, "Undo the last swipe", onClick = ::undo, enabled = history.isNotEmpty() && !undoing)
+            if (current != null) {
+                var menu by remember(current.id) { mutableStateOf(false) }
+                Box {
+                    BsIconButton(BsIcons.DotsThreeVertical, "More photo actions", onClick = { menu = true })
+                    DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = BsColors.Surface) {
+                        for (verdict in listOf(Verdict.Keep, Verdict.Bin)) {
+                            DropdownMenuItem(
+                                text = { Text(verdict.label, style = BsText.Sm, color = verdict.color) },
+                                leadingIcon = { BsIcon(verdict.icon, size = 20.dp, tint = verdict.color) },
+                                onClick = {
+                                    menu = false
+                                    swipe(current, verdict)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         when {
@@ -262,9 +292,8 @@ fun SwipeScreen(onBack: () -> Unit) {
                         key(current.id) { SwipeCard(current, card, offset.value, lean, showRanks = true, ranks = personRanks) }
                     }
                     if (loadError) LoadError(onRetry = { refill++ })
-                    // Left to right as the swipes go: Bin is a left swipe, Keep a right one
                     Row(Modifier.fillMaxWidth()) {
-                        for (v in listOf(Verdict.Bin, Verdict.Rework, Verdict.Favorite, Verdict.Keep)) {
+                        for (v in listOf(Verdict.Skip, Verdict.Rework, Verdict.Favorite, Verdict.RaiseScore)) {
                             VerdictButton(v, active = committed == v) { swipe(current, v) }
                         }
                     }

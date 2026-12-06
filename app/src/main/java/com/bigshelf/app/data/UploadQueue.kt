@@ -30,6 +30,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.security.MessageDigest
 
 /**
  * Durable upload queue for picked and shared files. Each file is copied into app storage first
@@ -89,7 +90,21 @@ object UploadQueue {
 }
 
 class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    private val backup = BigShelfApp.backup
+    /** SHA-256 hex of the file, the backend's content_hash: photos already uploaded get a 409. */
+    private fun sha256(uri: Uri): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        BigShelfApp.api.openOriginal(uri).use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private val notifications = UploadNotifications(applicationContext)
 
     override suspend fun getForegroundInfo() = foreground(0, 1)
 
@@ -122,7 +137,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                                 if (receipt.exists()) receipt.readText() else null
                             }
                             val jobId = accepted ?: lanes.withPermit {
-                                val hash = withContext(Dispatchers.IO) { backup.sha256(uri) }
+                                val hash = withContext(Dispatchers.IO) { sha256(uri) }
                                 if (!lock.withLock { hashes.add(hash) }) throw ApiException(409, "Duplicate")
                                 val job = api.queueUpload(uri, hash, albumId) { UploadStore.onProgress(id, it) }
                                 withContext(Dispatchers.IO) {
@@ -168,13 +183,13 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 }.awaitAll()
             }
         } finally {
-            backup.cancelProgress(PROGRESS_ID)
+            notifications.cancelProgress(PROGRESS_ID)
             if (added > 0) PhotoEvents.invalidate("photos", "albums")
         }
         when {
-            signedOut -> backup.notifyResult("Uploads waiting", "Sign in to BigShelf to finish uploading.", RESULT_ID)
+            signedOut -> notifications.notifyResult("Uploads waiting", "Sign in to BigShelf to finish uploading.", RESULT_ID)
             retry -> return Result.retry() // network trouble: WorkManager backs off and tries again
-            !UploadStore.isWatching() -> backup.notifyResult(
+            !UploadStore.isWatching() -> notifications.notifyResult(
                 "Upload complete",
                 "$added ${if (added == 1) "file" else "files"} added" + if (skipped > 0) ", $skipped skipped." else ".",
                 RESULT_ID,
@@ -185,7 +200,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     private fun foreground(done: Int, total: Int) = ForegroundInfo(
         PROGRESS_ID,
-        backup.builder("Uploading ${minOf(done + 1, total)} of $total")
+        notifications.builder("Uploading ${minOf(done + 1, total)} of $total")
             .setProgress(total, done, false).setOngoing(true).setOnlyAlertOnce(true).build(),
         ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
     )
@@ -197,7 +212,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         try {
             setForeground(info)
         } catch (_: IllegalStateException) {
-            backup.notify(PROGRESS_ID, info.notification)
+            notifications.notify(PROGRESS_ID, info.notification)
         }
     }
 

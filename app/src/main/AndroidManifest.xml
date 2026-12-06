@@ -7,9 +7,6 @@
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
 
     <!-- Automatic backup: read the phone's photos and videos, upload them in a foreground job -->
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
@@ -59,6 +56,5 @@
         <receiver android:name=".data.UpdateStatusReceiver" android:exported="false" />
 
         <!-- The backup notification's Pause button -->
-        <receiver android:name=".data.BackupPauseReceiver" android:exported="false" />
     </application>
 </manifest>

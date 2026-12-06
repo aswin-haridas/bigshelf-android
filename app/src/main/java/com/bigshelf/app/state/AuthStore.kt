@@ -69,8 +69,6 @@ object AuthStore {
             api.logout()
         } catch (_: Exception) {
         } finally {
-            // Not on session expiry: signing in again picks backup up where it stopped
-            BigShelfApp.backup.updateEnabled(false)
             onSessionEnded()
         }
     }

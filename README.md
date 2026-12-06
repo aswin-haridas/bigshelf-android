@@ -67,7 +67,7 @@ Where the phone has no hover, a few hover-only details are adapted for touch:
 - Home timeline with month headers, a remembered All photos / Feed switch, infinite scroll, text search and the "show AI images"
   setting. Uploads go through the same presigned flow as the web, with the progress box.
 - Labeled bottom navigation (Photos, Search, Upload, People, Library) saves section state when
-  switching tabs. Library groups albums, sharing, Archive and Bin first, then backup/import,
+  switching tabs. Library groups albums, sharing, Archive and Bin first, then storage/import,
   tidy-up tools, creation tools, advanced pipelines and account settings.
 - Search tab: albums with sub-albums, places (named by the phone's Geocoder) and a map of
   where photos were taken (OpenStreetMap via osmdroid, no API key), events and trips grouped
@@ -95,16 +95,10 @@ Where the phone has no hover, a few hover-only details are adapted for touch:
 - Framer: pick a video (or open one from the viewer), extract its best frames, select and
   save them to the library, or Quick extract to do both. Long-press a frame for its score
   breakdown and a rule-of-thirds grid.
-- Triplets and Composer: one set at a time with Download and Next, five prepared sets, a person filter,
+- Triplets and Composer: one set at a time with Download and Next, a person filter,
   Skip person, and Composer's copyable outfit-swap prompt.
-- Live updates: screens refresh from the backend's server-sent events while the app is open,
-  like the web. Manual uploads skip files already in the library.
-- Backup & storage (Library): automatic backup of every photo and video on the phone. It runs
-  as a WorkManager job every 15 minutes on Wi-Fi when the battery isn't low, with a progress
-  notification (with a Pause button), Pause / Resume, and notices when an upload fails or
-  finishes. Each file's SHA-256 goes along with the upload, so the API refuses ones already
-  in the library before any bytes are sent. The same page shows the storage used, plus item
-  counts for Library, Archive and Bin.
+- Manual uploads run through a persistent queue and skip files already in the library.
+- Storage (Library) shows bytes used and item counts for Library, Archive and Bin.
 - Sharing: Share in the selection bar makes a public link to the selected photos, and an album's
   Share button makes one to the album, adds people by username or email (they can add and
   upload their own photos to it) or lets a member leave. Library > Sharing lists albums

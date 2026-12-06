@@ -49,19 +49,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.bigshelf.app.state.EventStream
 import com.bigshelf.app.state.SelectionStore
 import com.bigshelf.app.state.rememberPagedPhotos
 import com.bigshelf.app.state.rememberQuery
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import com.bigshelf.app.ui.Routes
 import com.bigshelf.app.ui.components.BsIcon
 import com.bigshelf.app.ui.components.bsClickable
 import com.bigshelf.app.ui.screens.ArchiveFolderScreen
 import com.bigshelf.app.ui.screens.ArchiveScreen
-import com.bigshelf.app.ui.screens.BackupScreen
+import com.bigshelf.app.ui.screens.StorageScreen
 import com.bigshelf.app.ui.screens.BinScreen
 import com.bigshelf.app.ui.screens.HomeScreen
 import com.bigshelf.app.ui.screens.rememberHomeBursts
@@ -125,8 +121,6 @@ private fun tabFor(path: String) = when {
 @Composable
 fun AppShell() {
     // Live server updates (processing finished, another device's edits) while in the foreground
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { EventStream.listen() } }
 
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -297,7 +291,7 @@ private fun AppNavHost(nav: NavHostController, path: String, onTopLevel: (String
             )
         }
         composable(Routes.SETTINGS) { SettingsScreen(onBack = onBack) }
-        composable(Routes.BACKUP) { BackupScreen(onBack = onBack) }
+        composable(Routes.STORAGE) { StorageScreen(onBack = onBack) }
         composable(Routes.SHARING) { SharingScreen(onBack = onBack, onNavigate = { nav.navigate(it) }) }
         composable(Routes.PIPELINES) { PipelinesScreen(onBack = onBack, onRun = { nav.navigate(Routes.run(it)) }) }
         composable(Routes.RUN, arguments = listOf(navArgument("runId") { type = NavType.StringType })) {

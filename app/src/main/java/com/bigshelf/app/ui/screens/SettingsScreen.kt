@@ -4,9 +4,7 @@ import com.bigshelf.app.state.AuthStore
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.activity.compose.rememberLauncherForActivityResult
 import com.bigshelf.app.ui.shell.LocalBottomBarInset
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -24,12 +22,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -39,10 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
-import androidx.work.WorkInfo
 import com.bigshelf.app.BigShelfApp
-import com.bigshelf.app.data.Backup
-import com.bigshelf.app.data.BackupWorker
 import com.bigshelf.app.data.SystemStats
 import com.bigshelf.app.data.Updater
 import com.bigshelf.app.state.rememberQuery
@@ -67,12 +60,10 @@ import com.bigshelf.app.ui.theme.BsIcons
 import com.bigshelf.app.ui.theme.BsShapes
 import com.bigshelf.app.ui.theme.BsText
 import com.bigshelf.app.ui.theme.BsWeight
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private const val SYSTEM_STATS_POLL_MS = 3000L
 
@@ -373,22 +364,9 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 }
 
-/** Automatic backup of this phone's photos and videos, and the storage they take on BigShelf. */
 @Composable
-fun BackupScreen(onBack: () -> Unit) {
+fun StorageScreen(onBack: () -> Unit) {
     val api = BigShelfApp.api
-    val backup = BigShelfApp.backup
-    val work by remember { backup.workInfo() }.collectAsState(emptyList())
-    val progress = work.firstOrNull { it.state == WorkInfo.State.RUNNING }?.progress
-    val total = progress?.getInt(BackupWorker.TOTAL, 0) ?: 0
-    // Recounted as the run moves on; null without media permission
-    val waiting by produceState<Int?>(null, backup.enabled, backup.paused, progress) {
-        value = if (backup.hasPermission()) withContext(Dispatchers.IO) { backup.pending("${api.baseUrl}:${AuthStore.user?.id}").size } else null
-    }
-    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (backup.hasPermission()) backup.updateEnabled(true)
-        else toast.error("Allow access to photos and videos to back them up")
-    }
     val storage = rememberQuery("storage", invalidatedBy = setOf("photos")) { api.storage() }
     val counts = rememberQuery("storage-counts", invalidatedBy = setOf("photos", "bin-photos", "archive-photos")) {
         coroutineScope {
@@ -399,35 +377,13 @@ fun BackupScreen(onBack: () -> Unit) {
         }
     }
 
-    val (status, statusHint) = when {
-        backup.paused -> "Paused" to waiting?.let { "$it waiting" }
-        total > 0 -> "Backing up ${progress!!.getInt(BackupWorker.DONE, 0) + 1} of $total" to null
-        waiting == 0 -> "Up to date" to null
-        else -> (waiting?.let { "$it waiting" } ?: "On") to "Wi-Fi only"
-    }
-
     Column(Modifier.fillMaxSize()) {
-    PageHeader("Backup & storage", leading = { BsIconButton(BsIcons.ArrowLeft, "Back", onClick = onBack, tint = BsColors.Foreground) })
+    PageHeader("Storage", leading = { BsIconButton(BsIcons.ArrowLeft, "Back", onClick = onBack, tint = BsColors.Foreground) })
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = LocalBottomBarInset.current),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        SettingsCard {
-            ToggleRow("Back up this phone", null, backup.enabled, { on ->
-                if (on) permissions.launch(Backup.requestedPermissions.toTypedArray()) else backup.updateEnabled(false)
-            })
-            if (backup.enabled) {
-                SettingRow(status, statusHint, Modifier.divider(true)) {
-                    BsButton(onClick = { backup.updatePaused(!backup.paused) }, variant = ButtonVariant.Secondary) {
-                        BsIcon(if (backup.paused) BsIcons.Play else BsIcons.Pause, size = 16.dp)
-                        Text(if (backup.paused) "Resume" else "Pause")
-                    }
-                }
-            }
-        }
-
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionTitle("Storage")
             SettingsCard {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text(

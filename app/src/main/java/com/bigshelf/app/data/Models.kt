@@ -463,8 +463,15 @@ data class MergeGroupResult(
 
 // ---------- Composer ----------
 
-/** One set of photos, and the single person it shows (when it does) so they can be skipped. */
-data class PhotoSet(val photos: List<Photo>, val personId: String?, val personName: String?)
+@Serializable
+data class ComposerImage(
+    val part: String,
+    @SerialName("photo_id") val photoId: String,
+    val image: String,
+    val confirmed: Boolean = false,
+)
+
+data class ComposerSet(val images: List<ComposerImage>, val personId: String?, val personName: String?)
 
 // ---------- Editing ----------
 

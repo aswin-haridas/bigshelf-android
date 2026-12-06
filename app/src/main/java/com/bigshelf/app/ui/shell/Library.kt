@@ -127,7 +127,7 @@ fun LibraryScreen(onNavigate: (String) -> Unit) {
                 LibraryRow("Bin", BsIcons.Trash, divider = true, onClick = { onNavigate(Routes.BIN) })
             }
             Group("Backup & import") {
-                LibraryRow("Backup & storage", BsIcons.CloudArrowUp, onClick = { onNavigate(Routes.BACKUP) })
+                LibraryRow("Storage", BsIcons.Folder, onClick = { onNavigate(Routes.STORAGE) })
                 LibraryRow("Upload photos", BsIcons.UploadSimple, divider = true, caret = false, onClick = upload)
             }
             Group("Create & explore") {

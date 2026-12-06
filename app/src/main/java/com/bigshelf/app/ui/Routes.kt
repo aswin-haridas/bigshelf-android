@@ -15,7 +15,7 @@ object Routes {
     const val ARCHIVE = "archive"
     const val ARCHIVE_FOLDER = "archive/folder?id={folder}"
     const val SETTINGS = "settings"
-    const val BACKUP = "backup"
+    const val STORAGE = "storage"
     const val SHARING = "sharing"
     const val PIPELINES = "pipelines"
     const val RUN = "pipelines/runs/{runId}"

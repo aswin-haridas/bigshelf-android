@@ -499,16 +499,12 @@ class Api(context: Context, val baseUrl: String) {
 
     // ---------- Composer ----------
 
-    /**
-     * One set from [endpoint] (`/api/v1/composer`), with the person it shows from the
-     * X-Person-* headers.
-     */
-    suspend fun photoSet(endpoint: String, options: Map<String, Any?>): PhotoSet {
-        val (text, headers) = callWithHeaders("GET", endpoint, options)
-        return PhotoSet(
-            photos = json.decodeFromString(ListSerializer(Photo.serializer()), text),
+    suspend fun composerSet(includeAi: Boolean, personId: String?): ComposerSet {
+        val options = mapOf("include_ai" to includeAi, "person_id" to personId)
+        val (text, headers) = callWithHeaders("GET", "/api/v1/composer", options)
+        return ComposerSet(
+            images = json.decodeFromString(ListSerializer(ComposerImage.serializer()), text),
             personId = headers["x-person-id"],
-            // Percent-encoded by the backend (header values are latin-1 only)
             personName = headers["x-person-name"]?.let { java.net.URLDecoder.decode(it, "UTF-8") },
         )
     }

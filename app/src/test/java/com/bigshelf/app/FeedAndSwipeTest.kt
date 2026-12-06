@@ -1,5 +1,6 @@
 package com.bigshelf.app
 
+import androidx.compose.ui.geometry.Offset
 import com.bigshelf.app.data.Photo
 import com.bigshelf.app.data.PhotoPage
 import com.bigshelf.app.data.PhotoPersonTag
@@ -7,7 +8,9 @@ import com.bigshelf.app.state.PagedPhotos
 import com.bigshelf.app.state.QueryState
 import com.bigshelf.app.state.mergeFirstPage
 import com.bigshelf.app.ui.screens.groupIntoPosts
+import com.bigshelf.app.ui.screens.tools.Verdict
 import com.bigshelf.app.ui.screens.tools.isQuickKeep
+import com.bigshelf.app.ui.screens.tools.leanOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CompletableDeferred
@@ -44,6 +47,15 @@ class FeedAndSwipeTest {
         assertEquals(true, isQuickKeep(1499))
         assertEquals(false, isQuickKeep(1500))
         assertEquals(false, isQuickKeep(10000))
+    }
+
+    @Test fun swipeDirectionsPreviewTheRequestedRatingActions() {
+        assertEquals(Verdict.Skip to 1f, leanOf(Offset(-100f, 20f), 100f))
+        assertEquals(Verdict.RaiseScore to 1f, leanOf(Offset(100f, 20f), 100f))
+        assertEquals(Verdict.Rework to 1f, leanOf(Offset(20f, -100f), 100f))
+        assertNull(leanOf(Offset(100f, 120f), 100f))
+        assertNull(Verdict.Skip.apiValue)
+        assertEquals("raise_score", Verdict.RaiseScore.apiValue)
     }
 
     @Test fun failedPagesExposeAnErrorAndRetryTheSamePage() = runBlocking {
