@@ -54,7 +54,7 @@ class FeedAndSwipeTest {
         assertEquals(Verdict.RaiseScore to 1f, leanOf(Offset(100f, 20f), 100f))
         assertEquals(Verdict.Rework to 1f, leanOf(Offset(20f, -100f), 100f))
         assertNull(leanOf(Offset(100f, 120f), 100f))
-        assertNull(Verdict.Skip.apiValue)
+        assertEquals("skip", Verdict.Skip.apiValue)
         assertEquals("raise_score", Verdict.RaiseScore.apiValue)
     }
 

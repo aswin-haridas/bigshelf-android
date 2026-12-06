@@ -659,6 +659,7 @@ class Api(context: Context, val baseUrl: String) {
             put("exclude", JsonArray(exclude.map(::JsonPrimitive)))
             put("limit", limit)
             put("show_person_ranks", showPersonRanks)
+            put("track_progress", true)
         },
     )
 

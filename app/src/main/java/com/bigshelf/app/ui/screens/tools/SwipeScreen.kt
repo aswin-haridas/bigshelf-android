@@ -78,6 +78,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlin.math.abs
 
 // Photos fetched per call; more are fetched once the queue runs this low
@@ -88,8 +89,8 @@ private const val QUICK_KEEP_MS = 1500L
 // How far a drag must travel to count as a swipe
 private val THRESHOLD = 100.dp
 
-internal enum class Verdict(val label: String, val color: Color, val icon: ImageVector, val apiValue: String?) {
-    Skip("Skip", BsColors.Muted, BsIcons.ArrowLeft, null),
+internal enum class Verdict(val label: String, val color: Color, val icon: ImageVector, val apiValue: String) {
+    Skip("Skip", BsColors.Muted, BsIcons.ArrowLeft, "skip"),
     RaiseScore("Raise score", BsColors.Success, BsIcons.Plus, "raise_score"),
     Keep("Keep", BsColors.Success, BsIcons.Check, "keep"),
     Bin("Bin", BsColors.Danger, BsIcons.Trash, "bin"),
@@ -108,7 +109,7 @@ internal fun leanOf(o: Offset, threshold: Float): Pair<Verdict, Float>? = when {
 
 internal fun isQuickKeep(elapsedMs: Long) = elapsedMs < QUICK_KEEP_MS
 
-private class Swipe(val id: String, val photo: Photo) {
+private class Swipe(val id: String, val photo: Photo, val verdict: Verdict) {
     var saved = false
     var write: Job? = null
 }
@@ -121,25 +122,25 @@ fun SwipeScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val queue = remember { mutableStateListOf<Photo>() }
     val history = remember { mutableStateListOf<Swipe>() }
-    // Every photo shown this session, so a refill never repeats one
-    val seen = remember { mutableSetOf<String>() }
     var count by remember { mutableStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf(false) }
     var refill by remember { mutableStateOf(0) }
     var undoing by remember { mutableStateOf(false) }
+    var pendingWrites by remember { mutableStateOf(0) }
 
-    // The seen set keeps refills from repeating photos, even after their taste scores change.
-    // Watches the queue size instead of keying on it: keying restarted the effect on every swipe,
-    // cancelling the fetch in flight, and its loading = false flashed "Nothing left to swipe"
-    // until the restarted fetch landed. A fetch now runs to the end while swipes continue.
     LaunchedEffect(refill) {
-        snapshotFlow { queue.size }.filter { it <= SWIPE_REFILL_AT }.collect {
+        // Wait for pending verdicts before asking the server whether this pass is finished.
+        val readyQueueSizes = snapshotFlow { queue.size.takeIf { pendingWrites == 0 && !undoing } }
+        readyQueueSizes.filterNotNull().filter { it <= SWIPE_REFILL_AT }.collect {
+            if (pendingWrites != 0 || undoing) return@collect
             loading = true
             loadError = false
             try {
-                val fresh = api.swipePhotos(seen, SWIPE_WINDOW, BigShelfApp.settings.showPersonRanks).filter { seen.add(it.id) }
-                queue.addAll(fresh)
+                val queued = queue.map(Photo::id).toSet()
+                val fresh = api.swipePhotos(queued, SWIPE_WINDOW, BigShelfApp.settings.showPersonRanks)
+                val currentIds = queue.map(Photo::id).toSet()
+                queue.addAll(fresh.filterNot { it.id in currentIds })
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -166,6 +167,7 @@ fun SwipeScreen(onBack: () -> Unit) {
     fun refresh() = PhotoEvents.invalidate("photos", "photo", "bin-photos", "people")
 
     fun restore(photo: Photo) {
+        queue.removeAll { it.id == photo.id }
         queue.add(0, photo)
         count = maxOf(count - 1, 0)
     }
@@ -173,21 +175,23 @@ fun SwipeScreen(onBack: () -> Unit) {
     // Advance immediately and let the write finish even if the user leaves the screen.
     fun swipe(photo: Photo, verdict: Verdict) {
         if (!queue.remove(photo)) return
-        val entry = Swipe(UUID.randomUUID().toString(), photo)
+        val entry = Swipe(UUID.randomUUID().toString(), photo, verdict)
         count++
         history.add(entry)
         if (history.size > SWIPE_UNDO_LIMIT) history.removeAt(0)
-        val apiValue = verdict.apiValue ?: return
         val quick = verdict == Verdict.Keep && isQuickKeep(SystemClock.elapsedRealtime() - shownAt)
+        pendingWrites++
         entry.write = scope.launch(NonCancellable) {
             try {
-                api.recordSwipe(entry.id, photo.id, apiValue, quick)
+                api.recordSwipe(entry.id, photo.id, verdict.apiValue, quick)
                 entry.saved = true
-                refresh()
+                if (verdict != Verdict.Skip) refresh()
             } catch (_: Exception) {
                 history.remove(entry)
                 restore(photo)
                 toast.error("Couldn't save swipe. Try again.")
+            } finally {
+                pendingWrites--
             }
         }
     }
@@ -195,21 +199,15 @@ fun SwipeScreen(onBack: () -> Unit) {
     fun undo() {
         val last = history.lastOrNull() ?: return
         if (undoing) return
-        val write = last.write
-        if (write == null) {
-            history.remove(last)
-            restore(last.photo)
-            return
-        }
         undoing = true
         scope.launch(NonCancellable) {
             try {
-                write.join()
+                last.write?.join()
                 if (!last.saved) return@launch
                 api.undoSwipe(last.id)
                 history.remove(last)
                 restore(last.photo)
-                refresh()
+                if (last.verdict != Verdict.Skip) refresh()
             } catch (_: Exception) {
                 toast.error("Couldn't undo swipe. Try again.")
             } finally {
@@ -246,7 +244,7 @@ fun SwipeScreen(onBack: () -> Unit) {
         }
 
         when {
-            current == null && loading -> LoadingText(text = "Picking photos…")
+            current == null && (loading || pendingWrites > 0 || undoing) -> LoadingText(text = "Picking photos…")
             current == null && loadError -> LoadError(onRetry = { refill++ })
             current == null -> EmptyState(
                 "Nothing left to swipe",
