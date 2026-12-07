@@ -11,6 +11,7 @@ import com.bigshelf.app.ui.screens.groupIntoPosts
 import com.bigshelf.app.ui.screens.tools.Verdict
 import com.bigshelf.app.ui.screens.tools.isQuickKeep
 import com.bigshelf.app.ui.screens.tools.leanOf
+import com.bigshelf.app.ui.screens.tools.swipeVerdictButtons
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CompletableDeferred
@@ -53,9 +54,12 @@ class FeedAndSwipeTest {
         assertEquals(Verdict.Skip to 1f, leanOf(Offset(-100f, 20f), 100f))
         assertEquals(Verdict.RaiseScore to 1f, leanOf(Offset(100f, 20f), 100f))
         assertEquals(Verdict.Rework to 1f, leanOf(Offset(20f, -100f), 100f))
-        assertNull(leanOf(Offset(100f, 120f), 100f))
+        assertEquals(Verdict.Bin to 1.2f, leanOf(Offset(100f, 120f), 100f))
+        assertNull(leanOf(Offset.Zero, 100f))
         assertEquals("skip", Verdict.Skip.apiValue)
         assertEquals("raise_score", Verdict.RaiseScore.apiValue)
+        assertEquals("bin", Verdict.Bin.apiValue)
+        assertEquals(listOf(Verdict.Bin, Verdict.Rework, Verdict.RaiseScore), swipeVerdictButtons)
     }
 
     @Test fun failedPagesExposeAnErrorAndRetryTheSamePage() = runBlocking {

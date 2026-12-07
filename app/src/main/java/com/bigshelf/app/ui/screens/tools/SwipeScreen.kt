@@ -94,14 +94,15 @@ internal enum class Verdict(val label: String, val color: Color, val icon: Image
     RaiseScore("Raise score", BsColors.Success, BsIcons.Plus, "raise_score"),
     Keep("Keep", BsColors.Success, BsIcons.Check, "keep"),
     Bin("Bin", BsColors.Danger, BsIcons.Trash, "bin"),
-    Favorite("Favourite", BsColors.Favorite, BsIcons.Heart, "favorite"),
     Rework("Lower score", BsColors.Warning, BsIcons.MinusCircle, "rework"),
 }
+
+internal val swipeVerdictButtons = listOf(Verdict.Bin, Verdict.Rework, Verdict.RaiseScore)
 
 // Which verdict a drag is heading for, and how far there it is (1 = past the threshold)
 internal fun leanOf(o: Offset, threshold: Float): Pair<Verdict, Float>? = when {
     -o.y > abs(o.x) -> Verdict.Rework to -o.y / threshold
-    o.y > abs(o.x) -> null
+    o.y > abs(o.x) -> Verdict.Bin to o.y / threshold
     o.x > 0f -> Verdict.RaiseScore to o.x / threshold
     o.x < 0f -> Verdict.Skip to -o.x / threshold
     else -> null
@@ -291,7 +292,7 @@ fun SwipeScreen(onBack: () -> Unit) {
                     }
                     if (loadError) LoadError(onRetry = { refill++ })
                     Row(Modifier.fillMaxWidth()) {
-                        for (v in listOf(Verdict.Skip, Verdict.Rework, Verdict.Favorite, Verdict.RaiseScore)) {
+                        for (v in swipeVerdictButtons) {
                             VerdictButton(v, active = committed == v) { swipe(current, v) }
                         }
                     }
