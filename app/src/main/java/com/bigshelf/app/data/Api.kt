@@ -293,6 +293,13 @@ class Api(context: Context, val baseUrl: String) {
 
     suspend fun me(): User = get("/api/v1/auth/me", User.serializer())
 
+    suspend fun workspaceProfile(): String =
+        get("/api/v1/auth/me/settings", JsonElement.serializer()).jsonObject["profile"]?.jsonPrimitive?.content ?: "Pokémon"
+
+    suspend fun saveWorkspaceProfile(profile: String) = sendUnit(
+        "PATCH", "/api/v1/auth/me/settings", buildJsonObject { put("profile", profile) },
+    )
+
     suspend fun logout() {
         try {
             sendUnit("POST", "/api/v1/auth/logout")

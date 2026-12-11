@@ -228,6 +228,54 @@ private fun TabsRow(label: String, hint: String, content: @Composable () -> Unit
 }
 
 @Composable
+private fun WorkspaceProfileRow() {
+    val scope = rememberCoroutineScope()
+    var profile by remember { mutableStateOf<String?>(null) }
+    var expanded by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var attempt by remember { mutableStateOf(0) }
+    LaunchedEffect(attempt) {
+        failed = false
+        try {
+            profile = BigShelfApp.api.workspaceProfile()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    SettingRow("Workspace profile", null) {
+        Box {
+            BsButton(onClick = { if (failed) attempt++ else expanded = true },
+                enabled = !saving && (failed || profile != null), variant = ButtonVariant.Secondary) {
+                Text(if (failed) "Retry" else profile ?: "Loading…")
+            }
+            androidx.compose.material3.DropdownMenu(expanded, { expanded = false }) {
+                listOf("Normal user", "Photographer", "Pokémon", "Meme collector").forEach { option ->
+                    androidx.compose.material3.DropdownMenuItem(text = { Text(option) }, onClick = {
+                        expanded = false
+                        saving = true
+                        scope.launch {
+                            try {
+                                BigShelfApp.api.saveWorkspaceProfile(option)
+                                profile = option
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                toast.error("Couldn’t save workspace profile")
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    })
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun SettingsScreen(onBack: () -> Unit) {
     val api = BigShelfApp.api
     val settings = BigShelfApp.settings
@@ -258,6 +306,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         SettingsCard {
+            WorkspaceProfileRow()
             ToggleRow("AI images on Home", "Show ChatGPT images in the Home grid.", settings.showAi, settings::updateShowAi)
             ToggleRow(
                 "Profile ranks in Swipe and Rating",
