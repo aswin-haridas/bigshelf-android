@@ -1,5 +1,6 @@
 package com.bigshelf.app
 
+import com.bigshelf.app.ui.canOpen
 import android.app.DownloadManager
 import com.bigshelf.app.data.CropBox
 import com.bigshelf.app.data.CropCorner
@@ -14,6 +15,25 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class WebParityTest {
+    @Test fun profileDestinationsMatchTheWeb() {
+        val portrait = setOf("matches", "composer", "swipe")
+        val advanced = setOf("organize", "duplicates", "rating", "pipelines/runs/42", "reviews", "logs")
+        val family = setOf("family-tree")
+        val meme = setOf("meme-search")
+        val gated = portrait + advanced + family + meme
+        val expected = mapOf(
+            "Pokémon" to portrait + advanced,
+            "Photographer" to advanced,
+            "Normal user" to family,
+            "Meme collector" to family + meme,
+            null to emptySet(),
+        )
+        for ((profile, allowed) in expected) {
+            assertEquals(allowed, gated.filter { canOpen(profile, it) }.toSet())
+            assertEquals(true, canOpen(profile, "albums/42"))
+        }
+    }
+
     @Test fun archiveWaitsForEveryDownloadToSucceed() {
         val saved = DownloadManager.STATUS_SUCCESSFUL
         assertEquals(true, downloadsFinished(2, sequenceOf(saved, saved)))

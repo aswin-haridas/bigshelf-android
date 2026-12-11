@@ -4,6 +4,11 @@ import android.net.Uri
 
 /** Route strings - same paths as the web router where it makes sense. */
 object Routes {
+    const val FAMILY_TREE = "family-tree"
+    const val MEME_SEARCH = "meme-search"
+    const val MATCHES = "matches"
+    const val REVIEWS = "reviews"
+    const val LOGS = "logs"
     const val HOME = "home"
     const val LIBRARY = "library"
     const val PEOPLE = "people"

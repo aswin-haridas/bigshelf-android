@@ -62,6 +62,13 @@ import androidx.navigation.navArgument
 import com.bigshelf.app.state.SelectionStore
 import com.bigshelf.app.state.rememberPagedPhotos
 import com.bigshelf.app.state.rememberQuery
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.bigshelf.app.state.AuthStore
+import com.bigshelf.app.ui.LocalProfile
+import com.bigshelf.app.ui.WorkspaceProfile
+import com.bigshelf.app.ui.canOpen
 import com.bigshelf.app.ui.Routes
 import com.bigshelf.app.ui.components.BsIcon
 import com.bigshelf.app.ui.components.bsClickable
@@ -75,6 +82,7 @@ import com.bigshelf.app.ui.components.BsModal
 import com.bigshelf.app.ui.components.Toaster
 import com.bigshelf.app.ui.screens.SettingsScreen
 import com.bigshelf.app.ui.screens.SharingScreen
+import com.bigshelf.app.ui.screens.explore.MemeSearchScreen
 import com.bigshelf.app.ui.screens.explore.searchGraph
 import com.bigshelf.app.ui.screens.people.FacePhotosScreen
 import com.bigshelf.app.ui.screens.people.FacesScreen
@@ -133,6 +141,12 @@ private fun tabFor(path: String) = when {
 fun AppShell() {
     // Live server updates (processing finished, another device's edits) while in the foreground
 
+    val profile = remember(AuthStore.user?.id) { WorkspaceProfile(BigShelfApp.api) }
+    val scope = rememberCoroutineScope()
+    LifecycleResumeEffect(profile) {
+        val request = scope.launch { profile.refresh() }
+        onPauseOrDispose { request.cancel() }
+    }
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val path = entry?.path().orEmpty()
@@ -179,7 +193,7 @@ fun AppShell() {
                 .then(if (fullScreen) Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)))
                 .then(if (selecting || showNav) Modifier else Modifier.navigationBarsPadding()),
         ) {
-            CompositionLocalProvider(LocalBottomBarInset provides inset) {
+            CompositionLocalProvider(LocalProfile provides profile, LocalBottomBarInset provides inset) {
                 AppNavHost(nav, path, onTopLevel = ::go, onBack = ::back, sectionFrom = from.value)
             }
             if (fullScreen) {
@@ -294,6 +308,7 @@ private fun AppNavHost(nav: NavHostController, path: String, onTopLevel: (String
                 onOpenPhoto = openPhoto,
             )
         }
+        profilePage(Routes.MEME_SEARCH, onBack) { MemeSearchScreen(openPhoto, onBack) }
         composable(Routes.LIBRARY) { LibraryScreen(onNavigate = { nav.navigate(it) }) }
         searchGraph(nav, onBack = onBack, openPhoto = openPhoto)
         composable(Routes.PEOPLE) { PeopleScreen(people, onPerson = { nav.navigate(Routes.person(it)) }, onTab = peopleTab) }
@@ -330,12 +345,12 @@ private fun AppNavHost(nav: NavHostController, path: String, onTopLevel: (String
         composable(Routes.SETTINGS) { SettingsScreen(onBack = onBack) }
         composable(Routes.STORAGE) { StorageScreen(onBack = onBack) }
         composable(Routes.SHARING) { SharingScreen(onBack = onBack, onNavigate = { nav.navigate(it) }) }
-        composable(Routes.PIPELINES) { PipelinesScreen(onBack = onBack, onRun = { nav.navigate(Routes.run(it)) }) }
+        profilePage(Routes.PIPELINES, onBack) { PipelinesScreen(onBack = onBack, onRun = { nav.navigate(Routes.run(it)) }) }
         composable(Routes.RUN, arguments = listOf(navArgument("runId") { type = NavType.StringType })) {
-            RunScreen(runId = it.arguments?.getString("runId").orEmpty(), onBack = onBack)
+            ProfileGate(Routes.PIPELINES, onBack) { RunScreen(runId = it.arguments?.getString("runId").orEmpty(), onBack = onBack) }
         }
-        composable(Routes.DUPLICATES) { DuplicatesScreen(onBack = onBack, onOpenPhoto = openPhoto) }
-        composable(Routes.ORGANIZE) { OrganizeScreen(onBack = onBack, onOpenPhoto = openPhoto) }
+        profilePage(Routes.DUPLICATES, onBack) { DuplicatesScreen(onBack = onBack, onOpenPhoto = openPhoto) }
+        profilePage(Routes.ORGANIZE, onBack) { OrganizeScreen(onBack = onBack, onOpenPhoto = openPhoto) }
         composable(Routes.PHOTO, arguments = listOf(navArgument("photoId") { type = NavType.StringType })) {
             PhotoScreen(
                 photoId = it.arguments?.getString("photoId").orEmpty(),
@@ -346,8 +361,19 @@ private fun AppNavHost(nav: NavHostController, path: String, onTopLevel: (String
                 onDeleted = { if (!nav.popBackStack(sectionFrom, inclusive = false)) onTopLevel(sectionFrom) },
             )
         }
-        composable(Routes.RATING) { RatingScreen(onBack = onBack, onOpenPhoto = openPhoto) }
-        composable(Routes.SWIPE) { SwipeScreen(onBack = onBack) }
-        composable(Routes.COMPOSER) { ComposerScreen(onBack = onBack, onOpenPhoto = openPhoto) }
+        profilePage(Routes.RATING, onBack) { RatingScreen(onBack = onBack, onOpenPhoto = openPhoto) }
+        profilePage(Routes.SWIPE, onBack) { SwipeScreen(onBack = onBack) }
+        profilePage(Routes.COMPOSER, onBack) { ComposerScreen(onBack = onBack, onOpenPhoto = openPhoto) }
     }
+}
+
+private fun androidx.navigation.NavGraphBuilder.profilePage(route: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+    composable(route) { ProfileGate(route, onBack, content) }
+}
+
+@Composable
+private fun ProfileGate(route: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+    val profile = LocalProfile.current
+    if (canOpen(profile.value, route)) content()
+    else if (profile.value != null || profile.failed) LaunchedEffect(route) { onBack() }
 }

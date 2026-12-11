@@ -26,6 +26,9 @@ import androidx.compose.ui.unit.dp
 import com.bigshelf.app.BigShelfApp
 import com.bigshelf.app.state.AuthStore
 import com.bigshelf.app.state.rememberQuery
+import com.bigshelf.app.ui.LocalProfile
+import com.bigshelf.app.ui.canOpen
+import androidx.compose.ui.platform.LocalUriHandler
 import com.bigshelf.app.ui.Routes
 import com.bigshelf.app.ui.components.BsIcon
 import com.bigshelf.app.ui.components.PageHeader
@@ -100,6 +103,9 @@ private fun LibraryRow(
  */
 @Composable
 fun LibraryScreen(onNavigate: (String) -> Unit) {
+    val profile = LocalProfile.current.value
+    val uri = LocalUriHandler.current
+    fun webPage(route: String) = uri.openUri("${BigShelfApp.api.baseUrl.trimEnd('/')}/$route")
     val scope = rememberCoroutineScope()
     val storage = rememberQuery("storage", invalidatedBy = setOf("photos")) { BigShelfApp.api.storage() }
     // System photo picker stands in for the web dropzone / file dialog
@@ -114,14 +120,16 @@ fun LibraryScreen(onNavigate: (String) -> Unit) {
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = LocalBottomBarInset.current + 16.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            Group("Tidy up") {
-                LibraryRow("Swipe", BsIcons.Heart, onClick = { onNavigate(Routes.SWIPE) })
+            if (canOpen(profile, Routes.ORGANIZE)) Group("Tidy up") {
+                if (canOpen(profile, Routes.SWIPE)) LibraryRow("Swipe", BsIcons.Heart, onClick = { onNavigate(Routes.SWIPE) })
                 LibraryRow("Organize", BsIcons.Funnel, divider = true, onClick = { onNavigate(Routes.ORGANIZE) })
                 LibraryRow("Duplicates", BsIcons.Images, divider = true, onClick = { onNavigate(Routes.DUPLICATES) })
                 LibraryRow("Rating", BsIcons.Fire, divider = true, onClick = { onNavigate(Routes.RATING) })
             }
             Group("Your library") {
                 LibraryRow("Albums", BsIcons.Stack, onClick = { onNavigate(Routes.ALBUMS) })
+                if (canOpen(profile, Routes.FAMILY_TREE)) LibraryRow("Family tree", BsIcons.Users, trailing = "Web", onClick = { webPage(Routes.FAMILY_TREE) })
+                if (canOpen(profile, Routes.MEME_SEARCH)) LibraryRow("Meme search", BsIcons.MagnifyingGlass, onClick = { onNavigate(Routes.MEME_SEARCH) })
                 LibraryRow("Sharing", BsIcons.ShareNetwork, divider = true, onClick = { onNavigate(Routes.SHARING) })
                 LibraryRow("Archive", BsIcons.Archive, divider = true, onClick = { onNavigate(Routes.ARCHIVE) })
                 LibraryRow("Bin", BsIcons.Trash, divider = true, onClick = { onNavigate(Routes.BIN) })
@@ -130,10 +138,13 @@ fun LibraryScreen(onNavigate: (String) -> Unit) {
                 LibraryRow("Storage", BsIcons.Folder, onClick = { onNavigate(Routes.STORAGE) })
                 LibraryRow("Upload photos", BsIcons.UploadSimple, divider = true, caret = false, onClick = upload)
             }
-            Group("Create & explore") {
+            if (canOpen(profile, Routes.COMPOSER)) Group("Create & explore") {
+                LibraryRow("Matches", BsIcons.Images, trailing = "Web", onClick = { webPage(Routes.MATCHES) })
                 LibraryRow("Composer", BsIcons.Sparkle, onClick = { onNavigate(Routes.COMPOSER) })
             }
-            Group("Advanced") {
+            if (canOpen(profile, Routes.LOGS)) Group("Advanced") {
+                LibraryRow("Reviews", BsIcons.Images, trailing = "Web", onClick = { webPage(Routes.REVIEWS) })
+                LibraryRow("Logs", BsIcons.Folder, trailing = "Web", onClick = { webPage(Routes.LOGS) })
                 LibraryRow("Pipelines", BsIcons.FlowArrow, onClick = { onNavigate(Routes.PIPELINES) })
             }
             Group {

@@ -1,5 +1,9 @@
 package com.bigshelf.app.ui.screens
 
+import com.bigshelf.app.ui.LocalProfile
+import com.bigshelf.app.ui.Routes
+import com.bigshelf.app.ui.canOpen
+import com.bigshelf.app.ui.workspaceProfiles
 import com.bigshelf.app.state.AuthStore
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
@@ -230,36 +234,23 @@ private fun TabsRow(label: String, hint: String, content: @Composable () -> Unit
 @Composable
 private fun WorkspaceProfileRow() {
     val scope = rememberCoroutineScope()
-    var profile by remember { mutableStateOf<String?>(null) }
+    val profile = LocalProfile.current
     var expanded by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    var attempt by remember { mutableStateOf(0) }
-    LaunchedEffect(attempt) {
-        failed = false
-        try {
-            profile = BigShelfApp.api.workspaceProfile()
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            failed = true
-        }
-    }
     SettingRow("Workspace profile", null) {
         Box {
-            BsButton(onClick = { if (failed) attempt++ else expanded = true },
-                enabled = !saving && (failed || profile != null), variant = ButtonVariant.Secondary) {
-                Text(if (failed) "Retry" else profile ?: "Loading…")
+            BsButton(onClick = { if (profile.failed) scope.launch { profile.refresh() } else expanded = true },
+                enabled = !saving && (profile.failed || profile.value != null), variant = ButtonVariant.Secondary) {
+                Text(if (profile.failed) "Retry" else profile.value ?: "Loading…")
             }
             androidx.compose.material3.DropdownMenu(expanded, { expanded = false }) {
-                listOf("Normal user", "Photographer", "Pokémon", "Meme collector").forEach { option ->
+                workspaceProfiles.forEach { option ->
                     androidx.compose.material3.DropdownMenuItem(text = { Text(option) }, onClick = {
                         expanded = false
                         saving = true
                         scope.launch {
                             try {
-                                BigShelfApp.api.saveWorkspaceProfile(option)
-                                profile = option
+                                profile.select(option)
                             } catch (e: kotlinx.coroutines.CancellationException) {
                                 throw e
                             } catch (_: Exception) {
@@ -308,7 +299,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         SettingsCard {
             WorkspaceProfileRow()
             ToggleRow("AI images on Home", "Show ChatGPT images in the Home grid.", settings.showAi, settings::updateShowAi)
-            ToggleRow(
+            if (canOpen(LocalProfile.current.value, Routes.RATING)) ToggleRow(
                 "Profile ranks in Swipe and Rating",
                 null,
                 settings.showPersonRanks,
@@ -331,14 +322,14 @@ fun SettingsScreen(onBack: () -> Unit) {
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (canOpen(LocalProfile.current.value, Routes.COMPOSER)) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Section("Composer", "Which photos Composer may pick.")
             SettingsCard {
                 ToggleRow("AI images", "Include AI images.", settings.includeAi, settings::updateIncludeAi)
             }
         }
 
-        SkippedPeople()
+        if (canOpen(LocalProfile.current.value, Routes.COMPOSER)) SkippedPeople()
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionTitle("System")

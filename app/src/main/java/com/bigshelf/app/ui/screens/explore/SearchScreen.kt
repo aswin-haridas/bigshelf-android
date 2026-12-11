@@ -323,3 +323,22 @@ private fun ImageResults(image: Uri, onClear: () -> Unit, onOpenPhoto: (String) 
         },
     )
 }
+
+@Composable
+fun MemeSearchScreen(onOpenPhoto: (String) -> Unit, onBack: () -> Unit) {
+    var search by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(search) {
+        delay(300)
+        query = search.trim()
+    }
+    Column(Modifier.fillMaxSize()) {
+        PageHeader("Meme search", leading = { BsIconButton(BsIcons.ArrowLeft, "Back", onClick = onBack) })
+        BsSearchBar(search, { search = it }, Modifier.fillMaxWidth().padding(16.dp), placeholder = "Caption, filename or description")
+        if (query.isNotEmpty()) {
+            val result = rememberQuery("search", query, invalidatedBy = setOf("photos")) { BigShelfApp.api.searchPhotos(query) }
+            ImagesGrid(photos = result.data.orEmpty(), onOpen = { onOpenPhoto(it.id) }, isFetchingNextPage = result.isLoading,
+                isError = result.isError, onRetry = result::refetch, groupByDate = false)
+        }
+    }
+}
