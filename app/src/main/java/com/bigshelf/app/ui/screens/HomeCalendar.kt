@@ -35,6 +35,7 @@ import coil3.compose.AsyncImage
 import com.bigshelf.app.BigShelfApp
 import com.bigshelf.app.data.Photo
 import com.bigshelf.app.state.ViewerList
+import com.bigshelf.app.ui.components.LoadError
 import com.bigshelf.app.ui.components.bsClickable
 import com.bigshelf.app.ui.photos.localDate
 import com.bigshelf.app.ui.photos.photoCount
@@ -68,16 +69,19 @@ internal fun PhotoCalendar(
     photos: List<Photo>,
     hasNextPage: Boolean,
     isFetching: Boolean,
+    isError: Boolean,
+    retry: () -> Unit,
     fetchNextPage: () -> Unit,
     onOpenPhoto: (String) -> Unit,
 ) {
     val months = remember(photos) { monthsOf(photos) }
     val state = rememberLazyListState()
-    val canLoad by rememberUpdatedState(hasNextPage && !isFetching)
-    LaunchedEffect(state) {
-        snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index == state.layoutInfo.totalItemsCount - 1 }
+    val loadNext by rememberUpdatedState(fetchNextPage)
+    LaunchedEffect(state, photos.size, hasNextPage, isFetching, isError) {
+        if (!hasNextPage || isFetching || isError) return@LaunchedEffect
+        snapshotFlow { months.isEmpty() || state.layoutInfo.visibleItemsInfo.lastOrNull()?.index == months.lastIndex }
             .distinctUntilChanged()
-            .collect { atEnd -> if (atEnd && canLoad) fetchNextPage() }
+            .collect { atEnd -> if (atEnd) loadNext() }
     }
     val today = LocalDate.now()
     LazyColumn(
@@ -90,6 +94,10 @@ internal fun PhotoCalendar(
                 ViewerList.photos = dayPhotos
                 onOpenPhoto(dayPhotos.first().id)
             }
+        }
+        if (isError) item { LoadError(retry) }
+        if (months.isEmpty() && !isError && !isFetching && !hasNextPage) item {
+            Text("No dated photos", Modifier.padding(16.dp), style = BsText.Sm, color = BsColors.Muted)
         }
         if (isFetching) item {
             Text("Loading…", Modifier.fillMaxWidth().padding(16.dp), style = BsText.Sm, color = BsColors.Muted)

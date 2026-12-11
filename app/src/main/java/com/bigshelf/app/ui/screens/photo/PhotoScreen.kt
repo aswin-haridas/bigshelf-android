@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.Crossfade
 import android.os.Build
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -518,7 +519,7 @@ private fun TopBar(image: Photo?, onBack: () -> Unit, options: (@Composable (Boo
 @Composable
 private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
-        modifier.size(48.dp).padding(2.dp).clip(BsShapes.Full).background(BsColors.Floating).bsClickable(onClick = onClick),
+        modifier.size(48.dp).bsClickable(onClick = onClick).padding(2.dp).clip(BsShapes.Full).background(BsColors.Floating),
         contentAlignment = Alignment.Center,
     ) {
         BsIcon(icon, size = 22.dp, tint = BsColors.Foreground, contentDescription = label)
@@ -568,12 +569,14 @@ private fun Neighbours(list: List<Photo>, current: Int, onPick: (Int) -> Unit) {
                 BigShelfApp.api.mediaUrl(photo.thumbnailUrl ?: photo.imageSrc),
                 "Photo ${i + 1} of ${list.size}",
                 Modifier
-                    .size(36.dp, 48.dp)
+                    .size(48.dp)
+                    .bsClickable { if (!selected) onPick(i) }
+                    .semantics { this.selected = selected }
+                    .padding(horizontal = 6.dp)
                     .graphicsLayer { this.alpha = alpha }
                     .border(2.dp, if (selected) BsColors.Foreground else Color.Transparent, BsShapes.Sm)
                     .padding(if (selected) 3.dp else 0.dp)
-                    .clip(BsShapes.Sm)
-                    .bsClickable { if (!selected) onPick(i) },
+                    .clip(BsShapes.Sm),
                 contentScale = ContentScale.Crop,
             )
         }

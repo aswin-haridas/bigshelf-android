@@ -191,7 +191,7 @@ internal fun HomeScreen(
             Box(Modifier.fillMaxSize().pinchToggle { calendar = false; onFeedViewChange(it) }) {
                 if (calendar) {
                     val photos = remember(feed.photos, showAi) { filter(feed.photos) }
-                    PhotoCalendar(photos, feed.hasNextPage, feed.isFetching, feed::fetchNextPage, onOpenPhoto)
+                    PhotoCalendar(photos, feed.hasNextPage, feed.isFetching, feed.isError, feed::retry, feed::fetchNextPage, onOpenPhoto)
                 } else if (feedView) {
                     PhotoFeed(feed, showAi, burstOf, onOpenPhoto, listState, uploadHeader)
                 } else {
