@@ -284,7 +284,7 @@ fun FacesScreen(query: QueryState<List<FaceItem>>, onFace: (String) -> Unit, onT
                                         .border(1.dp, BsColors.Muted.copy(alpha = 0.7f), BsShapes.Full),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    if (picked) BsIcon(BsIcons.Check, size = 14.dp, tint = BsColors.Foreground)
+                                    if (picked) BsIcon(BsIcons.Check, size = 14.dp, tint = BsColors.OnPrimary)
                                 }
                             }
                         }

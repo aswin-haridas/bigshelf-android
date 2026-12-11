@@ -1,5 +1,7 @@
 package com.bigshelf.app.ui.photos
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -46,12 +48,9 @@ import com.bigshelf.app.ui.theme.BsShapes
 import com.bigshelf.app.ui.theme.BsMotion
 
 /**
- * Port of modules/common/components/image-card.tsx: sharp-cornered 3:4 tile with the
- * selection circle (top-left), AI tulip (top-right), video play badge (bottom-left),
- * processing ring + spinner (info) and a primary/30 wash when selected.
- *
- * Touch adaptation: the web reveals the circle on hover; here it shows while a selection
- * is active, and a long press starts one (the web's checkmark click).
+ * Rounded 3:4 tile with the selection circle (top-left), AI tulip (top-right), video badge
+ * (bottom-left) and processing spinner. Selected tiles shrink inside a white outline.
+ * A long press starts a selection; while one is active every tile shows its circle.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -73,11 +72,15 @@ fun ImageCard(
         photo.isAiImage -> "$name, AI image"
         else -> name
     }
+    val inset by animateFloatAsState(if (selected) 0.9f else 1f, BsMotion.spec(), label = "selectedScale")
     Box(
         modifier
             .then(if (aspectRatio != null) Modifier.fillMaxWidth().aspectRatio(aspectRatio) else Modifier)
-            .background(BsColors.Surface.copy(alpha = 0.3f))
-            .then(if (processing) Modifier.border(2.dp, BsColors.Info) else Modifier)
+            .then(if (selected) Modifier.border(2.dp, BsColors.Foreground, BsShapes.Lg) else Modifier)
+            .graphicsLayer { scaleX = inset; scaleY = inset }
+            .clip(BsShapes.Md)
+            .background(BsColors.Surface)
+            .then(if (processing) Modifier.border(2.dp, BsColors.Info, BsShapes.Md) else Modifier)
             .combinedClickable(
                 role = Role.Button,
                 onClickLabel = if (photo.isVideo) "Open video" else "Open photo",
@@ -129,8 +132,6 @@ fun ImageCard(
                 Text("$stack", style = BsText.Xs2, color = BsColors.Foreground)
             }
         }
-        // Selection tint: primary (purple) wash instead of an outline, under the checkmark
-        if (selected) Box(Modifier.fillMaxSize().background(BsColors.Primary.copy(alpha = 0.3f)))
 
         AnimatedVisibility(
             visible = selected || selectionActive,
@@ -148,7 +149,7 @@ fun ImageCard(
                     .semantics { contentDescription = "Select $name" },
                 contentAlignment = Alignment.Center,
             ) {
-                if (selected) BsIcon(BsIcons.Check, size = 14.dp, tint = BsColors.Foreground)
+                if (selected) BsIcon(BsIcons.Check, size = 14.dp, tint = BsColors.OnPrimary)
             }
         }
 

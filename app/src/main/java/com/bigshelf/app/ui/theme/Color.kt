@@ -3,25 +3,27 @@ package com.bigshelf.app.ui.theme
 import androidx.compose.ui.graphics.Color
 
 /**
- * Colour tokens, shared with the web (bigshelf/DESIGN.md): true-black, near-monochrome, with purple kept as the one accent (selection,
- * switches, progress). Use these for every colour; status colours are success / warning / info / danger.
+ * Colour tokens (bigshelf/DESIGN.md): true black and neutral greys; white marks selection, switches and progress,
+ * and the only hue on screen comes from the photos. Status colours are success / warning / info / danger.
  */
 object BsColors {
     val Background = Color(0xFF000000)
-    val Surface = Color(0xFF121212)
+    val Surface = Color(0xFF141414)
     val SurfaceHover = Color(0xFF1C1C1C)
     val SurfaceActive = Color(0xFF52525B)
     val Border = Color(0xFF1F1F1F)
     val BorderFocus = Color(0xFF82828D) // >= 3:1 on every surface
     val ControlBorder = Color(0xFF72727D)
-    val FocusRing = Color(0xFFC4B5FD)
+    val FocusRing = Color(0xFFD4D4D4)
+    val Floating = Color(0xEB1C1C1C)
 
     val Foreground = Color(0xFFFFFFFF)
     val Muted = Color(0xFFA3A3A3)
     val MutedSoft = Color(0xFFD4D4D4)
     val MutedFaint = Color(0xFF909090)
 
-    val Primary = Color(0xFF7C3AED)
+    val Primary = Color(0xFFF2F2F2)
+    val OnPrimary = Color(0xFF000000)
     val PrimaryDeep = Color(0xFF3B0764)
 
     val Danger = Color(0xFFF87171)

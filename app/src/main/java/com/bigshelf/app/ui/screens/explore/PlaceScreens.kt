@@ -271,7 +271,7 @@ fun MapScreen(lat: Double?, lon: Double?, onBack: () -> Unit, onNavigate: (Strin
                         .offset { IntOffset(cluster.x.toInt() - radius, cluster.y.toInt() - radius) }
                         .size(BUBBLE)
                         .clip(BsShapes.Full)
-                        .background(BsColors.Primary)
+                        .background(BsColors.Floating)
                         .border(2.dp, BsColors.Foreground, BsShapes.Full)
                         .bsClickable { open(cluster) },
                     contentAlignment = Alignment.Center,

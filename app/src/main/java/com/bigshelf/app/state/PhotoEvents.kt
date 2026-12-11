@@ -21,6 +21,13 @@ object PhotoEvents {
     fun invalidateAll() {
         _invalidations.tryEmit(PHOTO_VIEW_KEYS)
     }
+
+    private val _removed = MutableSharedFlow<Set<String>>(extraBufferCapacity = 16)
+    val removed: SharedFlow<Set<String>> = _removed
+
+    fun remove(ids: Set<String>) {
+        _removed.tryEmit(ids)
+    }
 }
 
 /**

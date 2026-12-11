@@ -1,5 +1,16 @@
 package com.bigshelf.app.ui.screens.photo
 
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.Crossfade
+import android.os.Build
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -106,7 +117,6 @@ import com.bigshelf.app.data.USER_MARKED_AI
 import com.bigshelf.app.state.PhotoEvents
 import com.bigshelf.app.state.ViewerList
 import com.bigshelf.app.ui.components.BsIcon
-import com.bigshelf.app.ui.components.ConfirmModal
 import com.bigshelf.app.ui.components.Pulse
 import com.bigshelf.app.ui.components.Spinner
 import com.bigshelf.app.ui.components.bsClickable
@@ -170,7 +180,9 @@ fun PhotoScreen(
     val stackPick = remember { mutableStateMapOf<String, Photo>() }
     val videos = remember { mutableStateMapOf<String, VideoState>() }
 
+    val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Glow(list[pager.currentPage])
         HorizontalPager(
             pager,
             Modifier.fillMaxSize(),
@@ -227,6 +239,7 @@ fun PhotoScreen(
                 Column {
                     if (current.isVideo) videos[current.id]?.let { VideoControls(it) }
                     StackStrip(current, onPick = { stackPick[slotId] = it })
+                    if (!current.isStacked()) Neighbours(list, pager.currentPage) { scope.launch { pager.animateScrollToPage(it) } }
                     ActionBar(
                         current,
                         onInfo = { showInfo = true },
@@ -423,6 +436,14 @@ private fun PhotoPage(
                     var originalLoaded by remember(original) { mutableStateOf(false) }
                     var originalFailed by remember(original) { mutableStateOf(false) }
                     val name = shown.title ?: shown.filename
+                    val ratio = shown.width?.let { w -> shown.height?.takeIf { it > 0 }?.let { w.toFloat() / it } }
+                    Box(
+                        Modifier
+                            .padding(horizontal = 12.dp)
+                            .then(if (ratio != null) Modifier.aspectRatio(ratio) else Modifier.fillMaxSize())
+                            .clip(BsShapes.Lg),
+                        contentAlignment = Alignment.Center,
+                    ) {
                     if (thumbnail != null && !originalLoaded) {
                         AsyncImage(
                             remember(context, thumbnail) {
@@ -447,6 +468,7 @@ private fun PhotoPage(
                             onError = { originalFailed = true },
                         )
                     }
+                    }
                 }
                 notFound -> Text("Image not found", color = BsColors.Muted)
                 else -> Pulse(tint = BsColors.Foreground)
@@ -456,45 +478,104 @@ private fun PhotoPage(
 }
 
 /**
- * Back button, the photo's name/date and the ⋮ options over a black-to-clear scrim.
+ * Round Back and ⋮ buttons with the photo's date in a pill between them.
  * [options] draws the dropdown, given whether it's open and how to close it.
  */
 @Composable
 private fun TopBar(image: Photo?, onBack: () -> Unit, options: (@Composable (Boolean, () -> Unit) -> Unit)?) {
-    Row(
+    Box(
         Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent)))
-            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 24.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .statusBarsPadding()
+            .padding(horizontal = 8.dp, vertical = 8.dp),
     ) {
-        Box(Modifier.size(48.dp).clip(BsShapes.Full).bsClickable(onClick = onBack), contentAlignment = Alignment.Center) {
-            BsIcon(BsIcons.ArrowLeft, size = 24.dp, tint = BsColors.Foreground, contentDescription = "Back")
-        }
-        if (image != null) {
-            Column(Modifier.weight(1f)) {
-                formatDate(image.takenAt ?: image.createdAt)?.let {
-                    Text(it, style = BsText.Sm.copy(fontWeight = BsWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+        RoundButton(BsIcons.CaretLeft, "Back", onBack, Modifier.align(Alignment.CenterStart))
+        image?.let { photo ->
+            formatDay(photo.takenAt ?: photo.createdAt)?.let { day ->
                 Text(
-                    image.title ?: image.filename,
-                    style = BsText.Xs,
-                    color = BsColors.Muted,
+                    day,
+                    Modifier
+                        .align(Alignment.Center)
+                        .clip(BsShapes.Full)
+                        .background(BsColors.Floating)
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    style = BsText.Xs.copy(fontWeight = BsWeight.Medium, fontFeatureSettings = "tnum"),
+                    color = BsColors.MutedSoft,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
         if (options != null) {
             var open by remember { mutableStateOf(false) }
-            // The dropdown anchors to this box, so it opens under the ⋮, right-aligned
-            Box {
-                Box(Modifier.size(48.dp).clip(BsShapes.Full).bsClickable { open = true }, contentAlignment = Alignment.Center) {
-                    BsIcon(BsIcons.DotsThreeVertical, size = 24.dp, tint = BsColors.Foreground, contentDescription = "More options")
-                }
+            Box(Modifier.align(Alignment.CenterEnd)) {
+                RoundButton(BsIcons.DotsThreeVertical, "More options", { open = true })
                 options(open) { open = false }
             }
+        }
+    }
+}
+
+@Composable
+private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(48.dp).padding(2.dp).clip(BsShapes.Full).background(BsColors.Floating).bsClickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        BsIcon(icon, size = 22.dp, tint = BsColors.Foreground, contentDescription = label)
+    }
+}
+
+private val DAY = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK)
+
+private fun formatDay(iso: String?): String? = iso?.let {
+    runCatching { OffsetDateTime.parse(it).atZoneSameInstant(java.time.ZoneId.systemDefault()).toLocalDate().format(DAY) }.getOrNull()
+}
+
+/** The photo, heavily blurred and dimmed, filling the screen behind it so its colour bleeds out. */
+@Composable
+private fun Glow(photo: Photo) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val src = photo.thumbnailUrl ?: photo.imageSrc ?: return
+    Crossfade(src, Modifier.fillMaxSize(), animationSpec = BsMotion.spec(), label = "glow") { url ->
+        Box(Modifier.fillMaxSize()) {
+            AsyncImage(
+                BigShelfApp.api.mediaUrl(url),
+                null,
+                Modifier.fillMaxSize().graphicsLayer { scaleX = 1.3f; scaleY = 1.3f }.blur(72.dp, BlurredEdgeTreatment.Unbounded),
+                contentScale = ContentScale.Crop,
+            )
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+        }
+    }
+}
+
+/** Thumbnails of the photos around this one; tap one to go to it. */
+@Composable
+private fun Neighbours(list: List<Photo>, current: Int, onPick: (Int) -> Unit) {
+    if (list.size < 2) return
+    val state = rememberLazyListState()
+    LaunchedEffect(current) { state.animateScrollToItem((current - 3).coerceAtLeast(0)) }
+    LazyRow(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        state = state,
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    ) {
+        itemsIndexed(list, key = { _, p -> p.id }) { i, photo ->
+            val selected = i == current
+            val alpha by animateFloatAsState(if (selected) 1f else 0.5f, BsMotion.fast(), label = "neighbour")
+            AsyncImage(
+                BigShelfApp.api.mediaUrl(photo.thumbnailUrl ?: photo.imageSrc),
+                "Photo ${i + 1} of ${list.size}",
+                Modifier
+                    .size(36.dp, 48.dp)
+                    .graphicsLayer { this.alpha = alpha }
+                    .border(2.dp, if (selected) BsColors.Foreground else Color.Transparent, BsShapes.Sm)
+                    .padding(if (selected) 3.dp else 0.dp)
+                    .clip(BsShapes.Sm)
+                    .bsClickable { if (!selected) onPick(i) },
+                contentScale = ContentScale.Crop,
+            )
         }
     }
 }
@@ -534,7 +615,6 @@ private fun ActionBar(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var busy by remember { mutableStateOf<String?>(null) }
-    var confirmDelete by remember { mutableStateOf(false) }
 
     fun act(name: String, failure: String, block: suspend () -> Unit) {
         if (busy != null) return
@@ -553,7 +633,7 @@ private fun ActionBar(
     Row(
         Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f))))
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))))
             .navigationBarsPadding()
             .padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -584,23 +664,34 @@ private fun ActionBar(
             modifier = cell,
             loading = busy == "download",
         )
-        Action(BsIcons.Trash, "Delete", onClick = { confirmDelete = true }, modifier = cell, loading = busy == "delete", tint = BsColors.Danger)
-    }
-
-    if (confirmDelete) {
-        ConfirmModal(
-            title = "Delete photo",
-            message = "Move ${image.filename} to the Bin?",
-            confirmLabel = "Delete",
-            onConfirm = {
-                act("delete", "Failed to delete photo") {
-                    api.deletePhoto(image.id)
-                    PhotoEvents.invalidate("photos", "bin-photos")
-                    toast.success("Photo deleted")
+        Action(
+            BsIcons.Trash,
+            "Move to Bin",
+            onClick = {
+                act("delete", "Failed to move photo to Bin") {
+                    PhotoEvents.remove(setOf(image.id))
+                    try {
+                        api.deletePhoto(image.id)
+                    } finally {
+                        PhotoEvents.invalidate("photos", "bin-photos")
+                    }
+                    toast.success("Moved to Bin", "Undo") {
+                        BigShelfApp.scope.launch {
+                            try {
+                                api.flagDeleted(setOf(image.id), false)
+                            } catch (_: Exception) {
+                                toast.error("Couldn't undo")
+                            } finally {
+                                PhotoEvents.invalidate("photos", "bin-photos")
+                            }
+                        }
+                    }
                     onDeleted()
                 }
             },
-            onClose = { confirmDelete = false },
+            modifier = cell,
+            loading = busy == "delete",
+            tint = BsColors.Danger,
         )
     }
 }

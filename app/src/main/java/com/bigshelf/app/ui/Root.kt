@@ -29,7 +29,7 @@ import com.bigshelf.app.ui.theme.BsText
 
 /**
  * Root: restores the session (web `_app` beforeLoad -> fetchMe), then shows either the
- * auth pages or the app shell. Toasts sit above everything, like sonner's Toaster.
+ * auth pages or the app shell.
  */
 @Composable
 fun BigShelfRoot(onReady: () -> Unit) {
@@ -56,7 +56,7 @@ fun BigShelfRoot(onReady: () -> Unit) {
             }
             else -> AuthFlow()
         }
-        Toaster(Modifier.align(Alignment.TopCenter))
+        if (AuthStore.status != AuthStore.Status.Authenticated) Toaster(Modifier.align(Alignment.TopCenter))
     }
 }
 

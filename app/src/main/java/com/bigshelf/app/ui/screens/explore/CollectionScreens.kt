@@ -406,7 +406,7 @@ private fun BurstRow(burst: Burst, busy: Boolean, onKeepBest: () -> Unit, onOpen
                                 .background(if (best) BsColors.Primary else BsColors.Background.copy(alpha = 0.7f))
                                 .padding(horizontal = 8.dp, vertical = 2.dp),
                             style = BsText.Xs2.copy(fontFamily = if (best) null else MonoFamily, fontWeight = BsWeight.Medium),
-                            color = BsColors.Foreground,
+                            color = if (best) BsColors.OnPrimary else BsColors.Foreground,
                         )
                     }
                 }

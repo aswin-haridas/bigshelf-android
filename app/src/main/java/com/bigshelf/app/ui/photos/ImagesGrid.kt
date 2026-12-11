@@ -1,5 +1,10 @@
 package com.bigshelf.app.ui.photos
 
+import androidx.compose.foundation.layout.heightIn
+import java.time.format.DateTimeFormatter
+import java.time.ZoneId
+import java.time.OffsetDateTime
+import java.time.LocalDate
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,40 +68,47 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.NumberFormat
-import java.time.Month
 import java.time.format.TextStyle
 import java.util.Locale
 
-/** One Month-Year section of the timeline (web `DateGroup`). */
 private data class DateGroup(val key: String, val label: String, val photos: MutableList<Photo> = mutableListOf())
 
-private val YEAR_MONTH = Regex("""^(\d{4})-(\d{2})""")
-
-// Same grouping as useImagesGrid.getGroupInfo: "May 2024", undated photos last-seen as "Undated"
-private fun groupInfo(date: String?): Pair<String, String> {
-    val match = date?.let(YEAR_MONTH::find) ?: return "unknown" to "Undated"
-    val (year, month) = match.destructured
-    val name = Month.of(month.toInt()).getDisplayName(TextStyle.FULL, Locale.US)
-    return "$year-$month" to "$name $year"
+fun Photo.localDate(): LocalDate? = (takenAt ?: createdAt)?.let {
+    runCatching { OffsetDateTime.parse(it).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate() }.getOrNull()
 }
 
-private fun groupByMonth(photos: List<Photo>): List<DateGroup> {
+private val WEEKDAY_DAY_MONTH = DateTimeFormatter.ofPattern("EEEE d MMM", Locale.UK)
+private val DAY_MONTH_YEAR = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK)
+
+fun dayLabel(day: LocalDate, today: LocalDate = LocalDate.now()): String = when {
+    day == today -> "Today"
+    day == today.minusDays(1) -> "Yesterday"
+    day.isAfter(today.minusDays(7)) && !day.isAfter(today) -> day.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.UK)
+    day.year == today.year -> day.format(WEEKDAY_DAY_MONTH)
+    else -> day.format(DAY_MONTH_YEAR)
+}
+
+private fun groupByDay(photos: List<Photo>): List<DateGroup> {
+    val today = LocalDate.now()
     val map = LinkedHashMap<String, DateGroup>()
     for (photo in photos) {
-        val (key, label) = groupInfo(photo.takenAt ?: photo.createdAt)
-        map.getOrPut(key) { DateGroup(key, label) }.photos += photo
+        val day = photo.localDate()
+        val key = day?.toString() ?: "unknown"
+        map.getOrPut(key) { DateGroup(key, day?.let { dayLabel(it, today) } ?: "Undated") }.photos += photo
     }
     return map.values.toList()
 }
 
-// Responsive column count from useImagesGrid (container width in dp ~ CSS px)
 private fun columnsFor(widthDp: Float) = when {
-    widthDp >= 1900 -> 7
-    widthDp >= 1300 -> 6
-    widthDp >= 950 -> 5
-    widthDp >= 700 -> 4
-    else -> 3
+    widthDp >= 1900 -> 9
+    widthDp >= 1300 -> 8
+    widthDp >= 950 -> 6
+    widthDp >= 600 -> 5
+    else -> 4
 }
+
+private val GRID_GAP = 4.dp
+private val GRID_EDGE = 12.dp
 
 // Instagram Explore rhythm: a tall tile beside four squares, a row of three, the same block
 // mirrored, another row of three
@@ -119,9 +131,8 @@ private const val PREFETCH_AHEAD = 12
 fun photoCount(n: Int) = "${NumberFormat.getIntegerInstance(Locale.US).format(n)} ${if (n == 1) "photo" else "photos"}"
 
 /**
- * Port of modules/home/components/images-grid.tsx: 3:4 tiles in responsive columns,
- * Month-Year headers (`text-xs font-semibold text-muted-soft uppercase font-mono`),
- * infinite scroll, and the "Loading…" / "No photos found" / total footer.
+ * Rounded 3:4 tiles in responsive columns under day headers ("Today", "Yesterday", "Friday"),
+ * with infinite scroll and the "Loading…" / "No photos found" footer.
  *
  * Tap opens a photo, or toggles it while a selection is active (web usePhotoSelectClick).
  */
@@ -149,7 +160,7 @@ fun ImagesGrid(
         SelectionStore.visible = photos
         onDispose { SelectionStore.visible = emptyList() }
     }
-    val groups = remember(photos, groupByDate, explore) { if (groupByDate && !explore) groupByMonth(photos) else emptyList() }
+    val groups = remember(photos, groupByDate, explore) { if (groupByDate && !explore) groupByDay(photos) else emptyList() }
     val blocks = remember(photos, explore) { if (explore) exploreBlocks(photos) else emptyList() }
     val loadMore by rememberUpdatedState(fetchNextPage)
     val canLoad by rememberUpdatedState(hasNextPage && !isFetchingNextPage && !isError)
@@ -209,13 +220,13 @@ fun ImagesGrid(
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val cols = if (explore) 3 else columnsFor(maxWidth.value)
-        val gap = if (maxWidth.value >= 640) 4.dp else 2.dp
-        val tile = (maxWidth - gap * 2) / 3
+        val gap = GRID_GAP
+        val tile = (maxWidth - GRID_EDGE * 2 - gap * 2) / 3
         LazyVerticalGrid(
             columns = GridCells.Fixed(cols),
             state = state,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = LocalBottomBarInset.current),
+            contentPadding = PaddingValues(start = GRID_EDGE, end = GRID_EDGE, bottom = LocalBottomBarInset.current + 16.dp),
             horizontalArrangement = Arrangement.spacedBy(gap),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
@@ -310,12 +321,8 @@ private fun DateHeader(label: String, count: Int, selectable: List<Photo>?, modi
     Row(
         modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 4.dp)
-            .background(BsColors.Background.copy(alpha = 0.85f))
-            .drawBehind {
-                drawLine(BsColors.Border.copy(alpha = 0.4f), Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
-            }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .heightIn(min = 48.dp)
+            .padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -332,7 +339,7 @@ private fun DateHeader(label: String, count: Int, selectable: List<Photo>?, modi
                     .padding(end = 10.dp)
                     .size(24.dp)
                     .clip(BsShapes.Full)
-                    .background(if (state != ToggleableState.Off) BsColors.Primary else Color.Black.copy(alpha = 0.4f))
+                    .background(if (state != ToggleableState.Off) BsColors.Primary else Color.Transparent)
                     .border(1.dp, BsColors.Muted.copy(alpha = 0.7f), BsShapes.Full)
                     .triStateToggleable(state, role = Role.Checkbox) {
                         if (state == ToggleableState.On) selectable.forEach { SelectionStore.toggle(it) }
@@ -341,23 +348,22 @@ private fun DateHeader(label: String, count: Int, selectable: List<Photo>?, modi
                     .semantics { contentDescription = "Select photos from $label" },
                 contentAlignment = Alignment.Center,
             ) {
-                if (state == ToggleableState.On) BsIcon(BsIcons.Check, size = 14.dp, tint = BsColors.Foreground)
-                if (state == ToggleableState.Indeterminate) Box(Modifier.size(10.dp, 2.dp).background(BsColors.Foreground))
+                if (state == ToggleableState.On) BsIcon(BsIcons.Check, size = 14.dp, tint = BsColors.OnPrimary)
+                if (state == ToggleableState.Indeterminate) Box(Modifier.size(10.dp, 2.dp).background(BsColors.OnPrimary))
             }
         }
         Text(
             label,
             Modifier.weight(1f).semantics { heading() },
-            style = BsText.Xs.copy(
-                fontWeight = BsWeight.Semibold,
-            ),
-            color = BsColors.Foreground,
+            style = BsText.Sm.copy(fontWeight = BsWeight.Medium),
+            color = BsColors.MutedSoft,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            "$count ${if (count == 1) "photo" else "photos"}",
-            style = BsText.Xs2.copy(fontFamily = MonoFamily),
+            "$count",
+            Modifier.semantics { contentDescription = photoCount(count) },
+            style = BsText.Xs.copy(fontFeatureSettings = "tnum"),
             color = BsColors.MutedFaint,
         )
     }

@@ -1,5 +1,9 @@
 package com.bigshelf.app.ui.screens
 
+import androidx.compose.ui.semantics.heading
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -69,7 +73,6 @@ import com.bigshelf.app.ui.theme.BsIcons
 import com.bigshelf.app.ui.theme.BsShapes
 import com.bigshelf.app.ui.theme.BsText
 import com.bigshelf.app.ui.theme.BsWeight
-import com.bigshelf.app.ui.theme.Script
 import kotlinx.coroutines.launch
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -150,16 +153,21 @@ internal fun HomeScreen(
         { UploadPreviews(previews, onOpenPhoto) }
     }
 
+    var calendar by rememberSaveable { mutableStateOf(false) }
+    val view = when {
+        calendar -> HomeView.Calendar
+        feedView -> HomeView.Feed
+        else -> HomeView.Days
+    }
     Column(Modifier.fillMaxSize()) {
-        Box(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("bigshelf", style = BsText.Xl2.copy(fontFamily = Script), color = BsColors.Muted)
-            Box(Modifier.align(Alignment.CenterEnd)) {
-                BsIconButton(BsIcons.Plus, "Upload", onClick = upload)
-            }
-        }
+        HomeHeader(
+            view = view,
+            onView = {
+                calendar = it == HomeView.Calendar
+                onFeedViewChange(it == HomeView.Feed)
+            },
+            onUpload = upload,
+        )
             // Hoisted so the "New photos" button can scroll them to the top
             val gridState = rememberLazyGridState()
             val listState = rememberLazyListState()
@@ -180,8 +188,11 @@ internal fun HomeScreen(
             // Nobody is reading below the top: show new photos straight away
             LaunchedEffect(hasNew, atTop) { if (hasNew && atTop) jumpToNew() }
             // Pinch out on All photos opens the Feed; pinch in goes back
-            Box(Modifier.fillMaxSize().pinchToggle(onFeedViewChange)) {
-                if (feedView) {
+            Box(Modifier.fillMaxSize().pinchToggle { calendar = false; onFeedViewChange(it) }) {
+                if (calendar) {
+                    val photos = remember(feed.photos, showAi) { filter(feed.photos) }
+                    PhotoCalendar(photos, feed.hasNextPage, feed.isFetching, feed::fetchNextPage, onOpenPhoto)
+                } else if (feedView) {
                     PhotoFeed(feed, showAi, burstOf, onOpenPhoto, listState, uploadHeader)
                 } else {
                     val photos = remember(feed.photos, showAi) { filter(feed.photos) }
@@ -198,7 +209,7 @@ internal fun HomeScreen(
                         state = gridState,
                     )
                 }
-                if ((hasNew || previews.isNotEmpty()) && !atTop) {
+                if ((hasNew || previews.isNotEmpty()) && !atTop && !calendar) {
                     NewPhotosButton(
                         when {
                             previews.isNotEmpty() -> "New uploads"
@@ -429,4 +440,48 @@ private fun Avatar(src: String?, name: String?) {
             Text(name?.take(1)?.uppercase().orEmpty(), style = BsText.Xs2.copy(fontWeight = BsWeight.Semibold))
         }
     }
+}
+
+internal enum class HomeView(val label: String) { Days("Days"), Calendar("Calendar"), Feed("Feed") }
+
+/** Title on the left; the view switcher and Upload as round buttons on the right. */
+@Composable
+private fun HomeHeader(view: HomeView, onView: (HomeView) -> Unit, onUpload: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            "Photos",
+            Modifier.weight(1f).semantics { heading() },
+            style = BsText.Xl.copy(fontWeight = BsWeight.Semibold, letterSpacing = BsText.TrackingTight),
+        )
+        Box {
+            BsIconButton(viewIcon(view), "View: ${view.label}", onClick = { menu = true }, active = true)
+            DropdownMenu(
+                expanded = menu,
+                onDismissRequest = { menu = false },
+                shape = BsShapes.Lg,
+                containerColor = BsColors.SurfaceHover,
+            ) {
+                HomeView.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option.label, style = BsText.Sm, color = BsColors.Foreground) },
+                        leadingIcon = { BsIcon(viewIcon(option), size = 20.dp, tint = BsColors.Foreground) },
+                        trailingIcon = { if (option == view) BsIcon(BsIcons.Check, size = 18.dp, tint = BsColors.Foreground) },
+                        onClick = { menu = false; onView(option) },
+                    )
+                }
+            }
+        }
+        BsIconButton(BsIcons.Plus, "Upload", onClick = onUpload, active = true)
+    }
+}
+
+private fun viewIcon(view: HomeView) = when (view) {
+    HomeView.Days -> BsIcons.GridFour
+    HomeView.Calendar -> BsIcons.CalendarBlank
+    HomeView.Feed -> BsIcons.Image
 }

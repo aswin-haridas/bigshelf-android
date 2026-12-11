@@ -1,6 +1,16 @@
 package com.bigshelf.app.ui.shell
 
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
@@ -62,6 +72,7 @@ import com.bigshelf.app.ui.screens.BinScreen
 import com.bigshelf.app.ui.screens.HomeScreen
 import com.bigshelf.app.ui.screens.rememberHomeBursts
 import com.bigshelf.app.ui.components.BsModal
+import com.bigshelf.app.ui.components.Toaster
 import com.bigshelf.app.ui.screens.SettingsScreen
 import com.bigshelf.app.ui.screens.SharingScreen
 import com.bigshelf.app.ui.screens.explore.searchGraph
@@ -156,6 +167,8 @@ fun AppShell() {
     val fullScreen = inViewer || path == Routes.DUPLICATES || path == Routes.RATING || path == Routes.SWIPE || path == Routes.ORGANIZE
     // Nav and selection bar both dock below the page; selection replaces the nav
     val showNav = !selecting && !fullScreen
+    val navBars = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val inset = if (showNav) NAV_HEIGHT + NAV_GAP * 2 + navBars else 0.dp
     Column(Modifier.fillMaxSize().background(BsColors.Background)) {
         Box(
             Modifier
@@ -166,10 +179,27 @@ fun AppShell() {
                 .then(if (fullScreen) Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)))
                 .then(if (selecting || showNav) Modifier else Modifier.navigationBarsPadding()),
         ) {
-            AppNavHost(nav, path, onTopLevel = ::go, onBack = ::back, sectionFrom = from.value)
-            UploadProgressModal(Modifier.align(Alignment.BottomCenter))
+            CompositionLocalProvider(LocalBottomBarInset provides inset) {
+                AppNavHost(nav, path, onTopLevel = ::go, onBack = ::back, sectionFrom = from.value)
+            }
+            if (fullScreen) {
+                UploadProgressModal(Modifier.align(Alignment.BottomCenter))
+                Toaster(Modifier.align(Alignment.TopCenter))
+            } else {
+                Column(Modifier.align(Alignment.BottomCenter).padding(bottom = (inset - NAV_GAP).coerceAtLeast(0.dp))) {
+                    Toaster(atBottom = true)
+                    UploadProgressModal()
+                }
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showNav,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = fadeIn(BsMotion.spec()) + slideInVertically(BsMotion.spec()) { it / 2 },
+                exit = fadeOut(BsMotion.fast()),
+            ) {
+                FloatingNav(active = tabFor(path), onSelect = ::go)
+            }
         }
-        if (showNav) BottomBar(active = tabFor(path), onSelect = ::go)
         // One bar for the whole app: selection actions replace the nav while anything is picked
         if (selecting) SelectionActionBar(
             path = if (inViewer) from.value else path,
@@ -178,40 +208,46 @@ fun AppShell() {
     }
 }
 
-/**
- * Height a bar overlaying the bottom of the page covers; scrolling content pads by it. Always 0
- * now that the nav docks below the page instead of floating over it.
- */
+private val NAV_HEIGHT = 60.dp
+private val NAV_GAP = 12.dp
+
+/** Height the floating nav covers at the bottom of the page; scrolling content pads by it. */
 val LocalBottomBarInset = staticCompositionLocalOf { 0.dp }
 
-/**
- * Labeled destinations for the app's main sections.
- */
+/** The main sections as icons in one floating pill; the page scrolls underneath it. */
 @Composable
-private fun BottomBar(active: String, onSelect: (String) -> Unit) {
+private fun FloatingNav(active: String, onSelect: (String) -> Unit) {
     Row(
         Modifier
-            .fillMaxWidth()
-            .background(BsColors.Background)
-            .drawBehind { drawLine(BsColors.Border, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
             .navigationBarsPadding()
-            .height(64.dp)
+            .padding(bottom = NAV_GAP)
+            .shadow(16.dp, BsShapes.Full, ambientColor = Color.Black, spotColor = Color.Black)
+            .clip(BsShapes.Full)
+            .background(BsColors.Floating)
+            .border(1.dp, BsColors.Border, BsShapes.Full)
+            .height(NAV_HEIGHT)
+            .padding(horizontal = 6.dp)
             .selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         TABS.forEach { tab ->
             val selected = tab.route == active
             val tint by animateColorAsState(if (selected) BsColors.Foreground else BsColors.Muted, BsMotion.fast(), label = "tabTint")
-            Column(
-                Modifier.weight(1f).fillMaxHeight().selectable(
-                    selected = selected,
-                    role = Role.Tab,
-                    onClick = { if (!selected) onSelect(tab.route) },
-                ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            val fill by animateColorAsState(if (selected) BsColors.SurfaceActive.copy(alpha = 0.55f) else Color.Transparent, BsMotion.fast(), label = "tabFill")
+            Box(
+                Modifier
+                    .size(width = 64.dp, height = 48.dp)
+                    .clip(BsShapes.Full)
+                    .background(fill)
+                    .selectable(
+                        selected = selected,
+                        role = Role.Tab,
+                        onClick = { if (!selected) onSelect(tab.route) },
+                    )
+                    .semantics { contentDescription = tab.label },
+                contentAlignment = Alignment.Center,
             ) {
                 BsIcon(if (selected) tab.activeIcon else tab.icon, size = 24.dp, tint = tint)
-                Text(tab.label, style = BsText.Xs2, color = tint)
             }
         }
     }

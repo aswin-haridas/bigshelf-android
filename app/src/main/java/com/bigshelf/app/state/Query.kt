@@ -167,6 +167,13 @@ class PagedPhotos(private val scope: CoroutineScope, private val load: suspend (
         }
     }
 
+    fun drop(ids: Set<String>) {
+        val kept = photos.filterNot { it.id in ids }
+        total = total?.minus(photos.size - kept.size)
+        photos = kept
+        newPhotos = newPhotos.filterNot { it.id in ids }
+    }
+
     /** Puts the held [newPhotos] at the top. */
     fun showNew() {
         if (newNeedsReload) return refresh()
@@ -228,6 +235,7 @@ fun rememberPagedPhotos(
     DisposableEffect(paged) { onDispose { paged.cancel() } }
     LaunchedEffect(paged) {
         paged.refresh()
+        launch { PhotoEvents.removed.collect(paged::drop) }
         PhotoEvents.invalidations.collect { if (it.any(invalidatedBy::contains)) paged.sync() }
     }
     return paged

@@ -105,17 +105,19 @@ fun SelectionActionBar(path: String, onPersonGone: () -> Unit, modifier: Modifie
         success: (Int) -> String,
         failure: String,
         undo: (suspend (Set<String>) -> Unit)? = null,
+        leavesView: Boolean = false,
         request: suspend (Set<String>) -> Unit,
     ) {
         if (count == 0 || busy) return
         val ids = SelectionStore.ids
         pending = name
+        if (leavesView) PhotoEvents.remove(ids)
         scope.launch {
             try {
                 request(ids)
                 if (undo == null) toast.success(success(ids.size))
                 else toast.success(success(ids.size), "Undo") {
-                    scope.launch {
+                    BigShelfApp.scope.launch {
                         try {
                             undo(ids)
                         } catch (_: Exception) {
@@ -141,7 +143,7 @@ fun SelectionActionBar(path: String, onPersonGone: () -> Unit, modifier: Modifie
     fun Actions(overflow: Boolean) {
         @Composable
         fun Action(name: String, icon: ImageVector, label: String, danger: Boolean = false, onClick: () -> Unit) {
-            val primary = name in setOf("album", "copy", "share", "download", "restore")
+            val primary = name in setOf("album", "copy", "archive", "unarchive", "delete", "restore")
             if (primary != overflow) {
                 val tint = if (danger) BsColors.Danger else BsColors.Foreground
                 BsButton(
@@ -158,7 +160,7 @@ fun SelectionActionBar(path: String, onPersonGone: () -> Unit, modifier: Modifie
         }
             if (mode == "bin") {
                 Action("restore", BsIcons.ArrowCounterClockwise, "Restore") {
-                    runBulk("restore", { "${photoCountLabel(it)} restored" }, "Failed to restore photos") { api.flagDeleted(it, false) }
+                    runBulk("restore", { "${photoCountLabel(it)} restored" }, "Failed to restore photos", leavesView = true) { api.flagDeleted(it, false) }
                 }
                 Action("permanent-delete", BsIcons.Trash, "Delete forever", danger = true) { confirmPurge = true }
             } else {
@@ -204,13 +206,14 @@ fun SelectionActionBar(path: String, onPersonGone: () -> Unit, modifier: Modifie
                 }
                 if (mode == "archive") {
                     Action("unarchive", BsIcons.Archive, "Unarchive") {
-                        runBulk("unarchive", { "${photoCountLabel(it)} unarchived" }, "Failed to unarchive photos") { api.flagArchived(it, false) }
+                        runBulk("unarchive", { "${photoCountLabel(it)} unarchived" }, "Failed to unarchive photos", leavesView = true) { api.flagArchived(it, false) }
                     }
                 } else {
                     Action("archive", BsIcons.Archive, "Archive") {
                         runBulk(
                             "archive", { "${photoCountLabel(it)} archived" }, "Failed to archive photos",
                             undo = { api.flagArchived(it, false) },
+                            leavesView = true,
                         ) { api.flagArchived(it, true) }
                     }
                 }
@@ -218,6 +221,7 @@ fun SelectionActionBar(path: String, onPersonGone: () -> Unit, modifier: Modifie
                     runBulk(
                         "delete", { "${photoCountLabel(it)} moved to Bin" }, "Failed to move photos to Bin",
                         undo = { api.flagDeleted(it, false) },
+                        leavesView = true,
                     ) { api.flagDeleted(it, true) }
                 }
             }
@@ -270,7 +274,7 @@ fun SelectionActionBar(path: String, onPersonGone: () -> Unit, modifier: Modifie
             message = "Permanently delete ${photoCountLabel(count)}? This cannot be undone.",
             confirmLabel = "Delete permanently",
             onConfirm = {
-                runBulk("permanent-delete", { "${photoCountLabel(it)} permanently deleted" }, "Failed to permanently delete photos") {
+                runBulk("permanent-delete", { "${photoCountLabel(it)} permanently deleted" }, "Failed to permanently delete photos", leavesView = true) {
                     api.permanentDelete(it)
                 }
             },
