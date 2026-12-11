@@ -64,6 +64,7 @@ import com.bigshelf.app.ui.components.toast
 import com.bigshelf.app.ui.photos.Avatar
 import com.bigshelf.app.ui.photos.AvatarTile
 import com.bigshelf.app.ui.photos.ImagesGrid
+import com.bigshelf.app.ui.photos.Slideshow
 import com.bigshelf.app.ui.photos.personImageSrc
 import com.bigshelf.app.ui.photos.photoCountLabel
 import com.bigshelf.app.ui.theme.BsColors
@@ -348,6 +349,7 @@ fun PersonScreen(personId: String, onBack: () -> Unit, onOpenPhoto: (String) -> 
     var name by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var merging by remember { mutableStateOf(false) }
+    var slideshow by remember { mutableStateOf(false) }
 
     fun save() {
         val clean = name.trim()
@@ -377,7 +379,10 @@ fun PersonScreen(personId: String, onBack: () -> Unit, onOpenPhoto: (String) -> 
         PageHeader(
             data?.person?.name ?: "…",
             leading = { BsIconButton(BsIcons.ArrowLeft, "Back", onClick = onBack, tint = BsColors.Foreground) },
-        )
+        ) {
+            if (!data?.items.isNullOrEmpty()) BsIconButton(BsIcons.Play, "Slideshow", onClick = { slideshow = true })
+        }
+        if (slideshow && data != null) Slideshow(data.items, onClose = { slideshow = false })
         when {
             query.isLoading -> LoadingText()
             data == null -> EmptyState("No photos")

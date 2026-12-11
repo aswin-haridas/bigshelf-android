@@ -66,6 +66,7 @@ import com.bigshelf.app.ui.components.PageHeader
 import com.bigshelf.app.ui.components.bsClickable
 import com.bigshelf.app.ui.components.toast
 import com.bigshelf.app.ui.photos.ImagesGrid
+import com.bigshelf.app.ui.photos.Slideshow
 import com.bigshelf.app.ui.photos.photoCount
 import com.bigshelf.app.ui.theme.BsColors
 import com.bigshelf.app.ui.theme.BsIcons
@@ -169,6 +170,7 @@ fun AlbumScreen(albumId: String, onBack: () -> Unit, onNavigate: (String) -> Uni
             count = album.data?.let(::albumSubtitle),
             leading = { BsIconButton(BsIcons.ArrowLeft, "Back", onClick = onBack, tint = BsColors.Foreground) },
         ) {
+            if (feed.photos.isNotEmpty()) BsIconButton(BsIcons.Play, "Slideshow", onClick = { dialog = "slideshow" })
             BsIconButton(BsIcons.ShareNetwork, "Share", onClick = { dialog = "share" })
             if (owned) {
                 BsIconButton(BsIcons.FolderSimplePlus, "New album inside", onClick = { dialog = "sub" })
@@ -223,6 +225,11 @@ fun AlbumScreen(albumId: String, onBack: () -> Unit, onNavigate: (String) -> Uni
     }
 
     when (dialog) {
+        "slideshow" -> Slideshow(
+            feed.photos,
+            onClose = { dialog = null },
+            onNearEnd = { if (feed.hasNextPage && !feed.isFetching) feed.fetchNextPage() },
+        )
         "share" -> album.data?.let {
             AlbumSharingModal(
                 it,

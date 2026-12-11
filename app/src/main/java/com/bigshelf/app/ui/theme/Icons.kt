@@ -56,6 +56,7 @@ import com.adamglin.phosphoricons.regular.ArrowUUpLeft
 import com.adamglin.phosphoricons.regular.ArrowClockwise
 import com.adamglin.phosphoricons.regular.ArrowCounterClockwise
 import com.adamglin.phosphoricons.regular.ArrowLeft
+import com.adamglin.phosphoricons.regular.CaretLeft
 import com.adamglin.phosphoricons.regular.CaretRight
 import com.adamglin.phosphoricons.regular.Check
 import com.adamglin.phosphoricons.regular.DownloadSimple
@@ -135,6 +136,7 @@ object BsIcons {
     val ArrowClockwise: ImageVector get() = PhosphorIcons.Regular.ArrowClockwise
     val ArrowCounterClockwise: ImageVector get() = PhosphorIcons.Regular.ArrowCounterClockwise
     val ArrowLeft: ImageVector get() = PhosphorIcons.Regular.ArrowLeft
+    val CaretLeft: ImageVector get() = PhosphorIcons.Regular.CaretLeft
     val CaretRight: ImageVector get() = PhosphorIcons.Regular.CaretRight
     val Check: ImageVector get() = PhosphorIcons.Regular.Check
     val CheckCircleFill: ImageVector get() = PhosphorIcons.Fill.FillCheckCircle
