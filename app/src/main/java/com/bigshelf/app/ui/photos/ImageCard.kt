@@ -7,6 +7,10 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import com.bigshelf.app.ui.theme.BsText
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -65,6 +69,7 @@ fun ImageCard(
     val name = photo.title ?: photo.filename
     val description = when {
         photo.isVideo -> "$name, video"
+        (photo.stackSize ?: 1) > 1 -> "$name, stack of ${photo.stackSize}"
         photo.isAiImage -> "$name, AI image"
         else -> name
     }
@@ -107,6 +112,22 @@ fun ImageCard(
                 size = 20.dp,
                 tint = Color.White.copy(alpha = 0.9f),
             )
+        }
+        val stack = photo.stackSize ?: 1
+        if (stack > 1 && !processing) {
+            Row(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+                    .clip(BsShapes.Full)
+                    .background(BsColors.Background.copy(alpha = 0.6f))
+                    .padding(start = 6.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                BsIcon(BsIcons.StackFill, size = 12.dp, tint = BsColors.Foreground)
+                Text("$stack", style = BsText.Xs2, color = BsColors.Foreground)
+            }
         }
         // Selection tint: primary (purple) wash instead of an outline, under the checkmark
         if (selected) Box(Modifier.fillMaxSize().background(BsColors.Primary.copy(alpha = 0.3f)))

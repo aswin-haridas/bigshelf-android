@@ -48,6 +48,10 @@ import com.adamglin.phosphoricons.regular.Copy
 import com.adamglin.phosphoricons.regular.Clock
 import com.adamglin.phosphoricons.regular.CloudArrowUp
 import com.adamglin.phosphoricons.regular.Pause
+import com.adamglin.phosphoricons.regular.SpeakerHigh
+import com.adamglin.phosphoricons.regular.SpeakerSlash
+import com.adamglin.phosphoricons.fill.Pause as FillPause
+import com.adamglin.phosphoricons.fill.Stack as FillStack
 import com.adamglin.phosphoricons.regular.ShareNetwork
 import com.adamglin.phosphoricons.regular.UserPlus
 import com.adamglin.phosphoricons.regular.Play
@@ -119,6 +123,10 @@ object BsIcons {
     val Clock: ImageVector get() = PhosphorIcons.Regular.Clock
     val CloudArrowUp: ImageVector get() = PhosphorIcons.Regular.CloudArrowUp
     val Pause: ImageVector get() = PhosphorIcons.Regular.Pause
+    val PauseFill: ImageVector get() = PhosphorIcons.Fill.FillPause
+    val StackFill: ImageVector get() = PhosphorIcons.Fill.FillStack
+    val SpeakerHigh: ImageVector get() = PhosphorIcons.Regular.SpeakerHigh
+    val SpeakerSlash: ImageVector get() = PhosphorIcons.Regular.SpeakerSlash
     val ShareNetwork: ImageVector get() = PhosphorIcons.Regular.ShareNetwork
     val UserPlus: ImageVector get() = PhosphorIcons.Regular.UserPlus
     val Play: ImageVector get() = PhosphorIcons.Regular.Play

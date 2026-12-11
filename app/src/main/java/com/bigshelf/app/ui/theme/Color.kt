@@ -10,6 +10,7 @@ object BsColors {
     val Background = Color(0xFF000000)
     val Surface = Color(0xFF121212)
     val SurfaceHover = Color(0xFF1C1C1C)
+    val SurfaceActive = Color(0xFF52525B)
     val Border = Color(0xFF1F1F1F)
     val BorderFocus = Color(0xFF82828D) // >= 3:1 on every surface
     val ControlBorder = Color(0xFF72727D)

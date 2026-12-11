@@ -76,6 +76,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -166,6 +167,8 @@ fun PhotoScreen(
     var croppingId by remember { mutableStateOf<String?>(null) }
     // Set by "Crop out" on a face: the crop that leaves that person out, shown to confirm
     var cropOutBox by remember { mutableStateOf<CropBox?>(null) }
+    val stackPick = remember { mutableStateMapOf<String, Photo>() }
+    val videos = remember { mutableStateMapOf<String, VideoState>() }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(
@@ -174,10 +177,17 @@ fun PhotoScreen(
             key = { list[it].id },
             userScrollEnabled = !zoomed && croppingId == null,
         ) { page ->
-            val id = list[page].id
+            val shownPhoto = stackPick[list[page].id] ?: list[page]
+            val id = shownPhoto.id
+            val video = remember(id) { VideoState() }
+            DisposableEffect(id, video) {
+                videos[id] = video
+                onDispose { videos.remove(id) }
+            }
             PhotoPage(
-                gridPhoto = list[page],
+                gridPhoto = shownPhoto,
                 image = details[id],
+                video = video,
                 isCurrent = page == pager.currentPage,
                 onLoaded = { details[id] = it },
                 onToggleChrome = { chrome = !chrome },
@@ -187,7 +197,8 @@ fun PhotoScreen(
             )
         }
 
-        val current = details[list[pager.currentPage].id]
+        val slotId = list[pager.currentPage].id
+        val current = details[(stackPick[slotId] ?: list[pager.currentPage]).id]
         val cropping = current != null && croppingId == current.id
         AnimatedVisibility(chrome && !cropping, Modifier.align(Alignment.TopCenter), enter = fadeIn(BsMotion.fast()), exit = fadeOut(BsMotion.fast())) {
             // Rotate, crop and split re-encode the image, so the options are images-only
@@ -213,12 +224,16 @@ fun PhotoScreen(
         }
         if (current != null) {
             AnimatedVisibility(chrome && !cropping, Modifier.align(Alignment.BottomCenter), enter = fadeIn(BsMotion.fast()), exit = fadeOut(BsMotion.fast())) {
-                ActionBar(
-                    current,
-                    onInfo = { showInfo = true },
-                    onChanged = { details[it.id] = it },
-                    onDeleted = onDeleted,
-                )
+                Column {
+                    if (current.isVideo) videos[current.id]?.let { VideoControls(it) }
+                    StackStrip(current, onPick = { stackPick[slotId] = it })
+                    ActionBar(
+                        current,
+                        onInfo = { showInfo = true },
+                        onChanged = { details[it.id] = it },
+                        onDeleted = onDeleted,
+                    )
+                }
             }
             if (cropping) CropOverlay(current, initialBox = cropOutBox, onClose = { croppingId = null })
             if (showInfo) {
@@ -339,6 +354,7 @@ private fun Modifier.zoomable(
 private fun PhotoPage(
     gridPhoto: Photo,
     image: Photo?,
+    video: VideoState,
     isCurrent: Boolean,
     onLoaded: (Photo) -> Unit,
     onToggleChrome: () -> Unit,
@@ -379,6 +395,11 @@ private fun PhotoPage(
     // Reuse the media URL from the grid while the detail request runs.
     val shown = image ?: gridPhoto.takeIf { it.imageSrc != null }
     val context = LocalContext.current
+    val videoUrl = shown?.url?.takeIf { shown.isVideo }
+    if (videoUrl != null) {
+        VideoSurface(api.url(videoUrl), video, isCurrent, onToggleChrome)
+        return
+    }
 
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -425,24 +446,6 @@ private fun PhotoPage(
                             onSuccess = { originalLoaded = true },
                             onError = { originalFailed = true },
                         )
-                    }
-                    if (shown.isVideo) {
-                        // Videos play in the system player
-                        Box(
-                            Modifier
-                                .bsClickable {
-                                    shown.url?.let { url ->
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(api.url(url)), shown.mimeType ?: "video/*"),
-                                        )
-                                    }
-                                }
-                                .clip(BsShapes.Full)
-                                .background(Color.Black.copy(alpha = 0.5f))
-                                .padding(20.dp),
-                        ) {
-                            BsIcon(BsIcons.PlayFill, size = 32.dp, tint = Color.White.copy(alpha = 0.9f), contentDescription = "Play")
-                        }
                     }
                 }
                 notFound -> Text("Image not found", color = BsColors.Muted)

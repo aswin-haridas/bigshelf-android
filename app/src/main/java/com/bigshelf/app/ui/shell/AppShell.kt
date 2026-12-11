@@ -223,8 +223,9 @@ private fun AppNavHost(nav: NavHostController, path: String, onTopLevel: (String
     val api = BigShelfApp.api
     // The saved Home scroll position needs the same pages and burst grouping when Back recomposes it.
     val homeFeedView = rememberSaveable { mutableStateOf(false) }
-    val homeFeed = rememberPagedPhotos("home", invalidatedBy = setOf("photos"), holdNew = true) { page, cursor ->
-        api.photos(page, cursor = cursor, people = true, sort = "uploaded")
+    val stackHome = !homeFeedView.value
+    val homeFeed = rememberPagedPhotos("home", stackHome, invalidatedBy = setOf("photos"), holdNew = true) { page, cursor ->
+        api.photos(page, cursor = cursor, people = true, sort = "uploaded", stack = stackHome.takeIf { it })
     }
     val homeBursts = rememberHomeBursts(active = path == Routes.HOME && homeFeedView.value)
     // Keep People tab data above the destinations, which leave composition when switching tabs.

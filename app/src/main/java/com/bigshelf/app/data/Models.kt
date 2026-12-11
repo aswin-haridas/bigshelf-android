@@ -66,6 +66,8 @@ data class Photo(
     @SerialName("taste_score") val tasteScore: Double? = null,
     @SerialName("is_favorite") val isFavorite: Boolean = false,
     @SerialName("is_video") val isVideo: Boolean = false,
+    @SerialName("stack_size") val stackSize: Int? = null,
+    @SerialName("stack_of") val stackOf: String? = null,
     // Framer score within a group (duplicate pair, burst); the group's pick is marked best
     val quality: PhotoQuality? = null,
     // Auto tags, most likely first (detail only): scene labels and portrait / group / smiling

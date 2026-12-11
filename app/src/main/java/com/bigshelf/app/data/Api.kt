@@ -310,11 +310,14 @@ class Api(context: Context, val baseUrl: String) {
         page: Int, favorite: Boolean? = null, size: Int = PAGE_SIZE, filter: PhotoFilter? = null, cursor: String? = null,
         people: Boolean? = null,
         sort: String? = null,
+        stack: Boolean? = null,
     ) =
         get(
             "/api/v1/photos", PhotoPage.serializer(),
-            mapOf("page" to page, "size" to size, "favorite" to favorite, "cursor" to cursor, "people" to people, "sort" to sort) + filterParams(filter),
+            mapOf("page" to page, "size" to size, "favorite" to favorite, "cursor" to cursor, "people" to people, "sort" to sort, "stack" to stack) + filterParams(filter),
         )
+
+    suspend fun stack(photoId: String) = get("/api/v1/photos/$photoId/stack", PhotoPage.serializer())
 
     private fun filterParams(filter: PhotoFilter?): Map<String, Any?> = mapOf(
         "taken_from" to filter?.takenFrom,
