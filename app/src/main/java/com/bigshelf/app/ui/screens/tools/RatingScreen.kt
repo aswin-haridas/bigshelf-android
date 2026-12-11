@@ -209,7 +209,7 @@ fun RatingScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
                             Modifier.fillMaxSize(),
                             contentScale = ContentScale.Fit,
                         )
-                        PersonRanks(photo, personRanks, Modifier.align(Alignment.BottomStart).padding(8.dp))
+                        PersonRanks(photo.profile?.let { photo.copy(people = listOf(it)) } ?: photo, personRanks, Modifier.align(Alignment.BottomStart).padding(8.dp))
                         BsIconButton(
                             BsIcons.ArrowUpRight, "Open ${photo.filename}",
                             onClick = { onOpenPhoto(photo.id) },
