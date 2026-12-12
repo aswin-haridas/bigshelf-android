@@ -13,7 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 // renders in Material's default purple-grey.
 private val scheme = darkColorScheme(
     primary = BsColors.Primary,
-    onPrimary = BsColors.OnPrimary,
+    onPrimary = BsColors.Foreground,
     background = BsColors.Background,
     onBackground = BsColors.Foreground,
     surface = BsColors.Background,

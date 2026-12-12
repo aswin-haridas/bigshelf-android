@@ -88,7 +88,8 @@ fun <T> BsTabs(tabs: List<TabItem<T>>, active: T, onChange: (T) -> Unit, modifie
 }
 
 /**
- * Switch: white track and black thumb when on, grey track and white thumb when off.
+ * Port of components/ui/Switch.tsx (shadcn base-nova): 32x18.4dp track, primary when on,
+ * `border-focus/80` when off, 16dp white thumb.
  */
 @Composable
 fun BsSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
@@ -103,7 +104,7 @@ fun BsSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
             .padding(2.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Box(Modifier.offset(x = x).size(24.dp).clip(BsShapes.Full).background(if (checked) BsColors.OnPrimary else BsColors.Foreground))
+        Box(Modifier.offset(x = x).size(24.dp).clip(BsShapes.Full).background(BsColors.Foreground))
     }
 }
 

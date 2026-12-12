@@ -57,6 +57,5 @@ class BigShelfApp : Application(), SingletonImageLoader.Factory {
             private set
         lateinit var settings: ViewSettings
             private set
-        val scope = kotlinx.coroutines.MainScope()
     }
 }
