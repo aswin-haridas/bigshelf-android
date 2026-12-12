@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             BigShelfTheme {
                 BigShelfRoot(::uploadPendingShares)
+                if (intent.action == Intent.ACTION_MAIN) LaunchUpdate()
             }
         }
     }

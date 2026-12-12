@@ -138,7 +138,7 @@ private fun AutoUpdateRow() {
     }
     SettingRow(
         "Automatic updates",
-        updateResult ?: if (allowed) "New versions install at launch and in the background on Wi-Fi" else "Allow installing updates once to turn on",
+        updateResult ?: if (allowed) "Check at launch and install in the background on Wi-Fi" else "Allow installing updates once to turn on",
         Modifier.divider(true),
     ) {
         if (!allowed) {

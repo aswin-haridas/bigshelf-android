@@ -9,18 +9,15 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
-import androidx.annotation.RequiresApi
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import androidx.work.workDataOf
 import com.bigshelf.app.BigShelfApp
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
@@ -29,20 +26,17 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Request
+import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.serialization.json.longOrNull
 
-/**
- * Self-update from the GitHub releases: a job on Wi-Fi downloads a newer release's APK and
- * installs it through PackageInstaller without a prompt. Android allows that only on 12+ (an
- * app updating itself) and once "Install unknown apps" is on for BigShelf, a one-time switch
- * no app can flip for itself; until then the job does nothing. Installing restarts the app,
- * so the periodic job waits while BigShelf is on screen; the check at launch installs right away.
- */
+/** Launch checks are interactive. Periodic updates require prior permission and unmetered data. */
 object Updater {
     private val installMutex = kotlinx.coroutines.sync.Mutex()
     fun lastResult(context: Context): String? = context.getSharedPreferences("bigshelf-updater", Context.MODE_PRIVATE).getString("result", null)
     private const val WORK = "self-update"
-    const val NOW = "now"
+    internal val confirmation = MutableStateFlow<Intent?>(null)
+    internal val outcome = MutableStateFlow<String?>(null)
     private const val LATEST = "https://api.github.com/repos/aswin-haridas/bigshelf-android/releases/latest"
 
     fun schedule(context: Context) {
@@ -50,19 +44,12 @@ object Updater {
         val request = PeriodicWorkRequestBuilder<UpdateWorker>(6, TimeUnit.HOURS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build())
             .build()
-        val launch = OneTimeWorkRequestBuilder<UpdateWorker>()
-            .setInputData(workDataOf(NOW to true))
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .build()
-        WorkManager.getInstance(context).apply {
-            enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, request)
-            enqueueUniqueWork("$WORK-launch", ExistingWorkPolicy.KEEP, launch)
-        }
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, request)
     }
 
     fun supported() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    fun canInstall(context: Context) = supported() && context.packageManager.canRequestPackageInstalls()
+    fun canInstall(context: Context) = context.packageManager.canRequestPackageInstalls()
 
     /** The system's "Install unknown apps" page for BigShelf, where the one-time switch lives. */
     fun allowIntent(context: Context) =
@@ -87,59 +74,118 @@ object Updater {
         .also(ActivityManager::getMyMemoryState)
         .importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
 
-    @RequiresApi(Build.VERSION_CODES.S)
-    suspend fun run(context: Context, now: Boolean = false) = installMutex.withLock { withContext(Dispatchers.IO) {
-        if (!canInstall(context) || (!now && onScreen())) return@withContext
-        val client = BigShelfApp.api.bareClient
-        val release = client.newCall(Request.Builder().url(LATEST).build()).execute().use {
-            check(it.isSuccessful) { "releases ${it.code}" }
-            Json.parseToJsonElement(it.body!!.string()).jsonObject
-        }
-        val tag = release["tag_name"]?.jsonPrimitive?.content ?: return@withContext
-        val current = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: return@withContext
-        if (!isNewer(tag, current)) return@withContext
-        val apkUrl = release["assets"]?.jsonArray
-            ?.map { it.jsonObject }
-            ?.firstOrNull { it["name"]?.jsonPrimitive?.content?.endsWith(".apk") == true }
-            ?.get("browser_download_url")?.jsonPrimitive?.content
-            ?: return@withContext
+    internal data class Asset(val url: String, val size: Long, val digest: String)
+    internal data class Release(val tag: String, val apk: Asset, val patch: Asset?)
 
+    internal fun availableRelease(json: String, current: String): Release? {
+        val release = Json.parseToJsonElement(json).jsonObject
+        val tag = release["tag_name"]?.jsonPrimitive?.content ?: return null
+        if (!Regex("""v[0-9]+\.[0-9]+\.[0-9]+""").matches(tag) || !isNewer(tag, current)) return null
+        val base = "https://github.com/aswin-haridas/bigshelf-android/releases/download/$tag/"
+        val assets = release["assets"]?.jsonArray ?: return null
+        fun asset(name: String): Asset? {
+            val item = assets.firstOrNull { it.jsonObject["name"]?.jsonPrimitive?.content == name }?.jsonObject ?: return null
+            val url = item["browser_download_url"]?.jsonPrimitive?.content ?: return null
+            val size = item["size"]?.jsonPrimitive?.longOrNull ?: return null
+            val digest = item["digest"]?.jsonPrimitive?.content ?: return null
+            if (url != base + name || size <= 0 || !Regex("sha256:[a-f0-9]{64}").matches(digest)) return null
+            return Asset(url, size, digest)
+        }
+        val apk = asset("bigshelf.apk") ?: asset("bigshelf-${tag.drop(1)}.apk") ?: return null
+        val patch = asset("bigshelf-from-v$current.delta")?.takeIf { it.size < apk.size }
+        return Release(tag, apk, patch)
+    }
+
+    private fun verify(file: File, asset: Asset) {
+        check(file.length() == asset.size)
+        check(file.sha256().joinToString("", prefix = "sha256:") { "%02x".format(it) } == asset.digest)
+    }
+
+    private fun download(asset: Asset, file: File) {
+        BigShelfApp.api.bareClient.newCall(Request.Builder().url(asset.url).build()).execute().use { res ->
+            check(res.isSuccessful) { "download ${res.code}" }
+            file.outputStream().use { res.body!!.byteStream().copyTo(it) }
+        }
+    }
+
+    internal fun prepare(base: File, release: Release, apk: File, fetch: (Asset, File) -> Unit = ::download) {
+        release.patch?.let { patch ->
+            val delta = File.createTempFile("update", ".delta", apk.parentFile)
+            try {
+                fetch(patch, delta)
+                verify(delta, patch)
+                apk.outputStream().buffered().use { out ->
+                    delta.inputStream().use { applyDelta(base, it, out, release.apk.size) }
+                }
+                verify(apk, release.apk)
+                return
+            } catch (_: Exception) {
+                // A missing patch, a different installed APK or a checksum mismatch needs the full file.
+            } finally {
+                delta.delete()
+            }
+        }
+        fetch(release.apk, apk)
+        verify(apk, release.apk)
+    }
+
+    internal suspend fun checkRelease(): Release? = withContext(Dispatchers.IO) {
+        BigShelfApp.api.bareClient.newCall(Request.Builder().url(LATEST).build()).execute().use {
+            check(it.isSuccessful) { "releases ${it.code}" }
+            availableRelease(it.body!!.string(), com.bigshelf.app.BuildConfig.VERSION_NAME)
+        }
+    }
+
+    internal suspend fun install(context: Context, release: Release, interactive: Boolean) =
+        withContext(Dispatchers.IO) {
+            installMutex.withLock {
+                if (!interactive && onScreen()) return@withLock
+                check(canInstall(context))
+                val apk = File.createTempFile("update", ".apk", context.cacheDir)
+                try {
+                    prepare(File(context.applicationInfo.sourceDir), release, apk)
+                    if (interactive || !onScreen()) commit(context, apk, interactive)
+                } finally {
+                    apk.delete()
+                }
+            }
+        }
+
+    private fun commit(context: Context, apk: File, interactive: Boolean) {
         val installer = context.packageManager.packageInstaller
         val prefs = context.getSharedPreferences("bigshelf-updater", Context.MODE_PRIVATE)
         val existing = prefs.getInt("session", -1)
         if (installer.getSessionInfo(existing) != null) {
-            // Preserve an install waiting for confirmation rather than abandoning it every launch.
-            if (System.currentTimeMillis() - prefs.getLong("started", 0) < TimeUnit.DAYS.toMillis(1)) return@withContext
+            val age = System.currentTimeMillis() - prefs.getLong("started", 0)
+            if (!interactive && age < TimeUnit.DAYS.toMillis(1)) return
             installer.abandonSession(existing)
         }
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-            setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            setAppPackageName(context.packageName)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setRequireUserAction(if (interactive) PackageInstaller.SessionParams.USER_ACTION_REQUIRED
+                    else PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
         }
         val id = installer.createSession(params)
         prefs.edit().putInt("session", id).putLong("started", System.currentTimeMillis()).apply()
-        installer.openSession(id).use { session ->
-            try {
-                client.newCall(Request.Builder().url(apkUrl).build()).execute().use { res ->
-                    check(res.isSuccessful) { "apk ${res.code}" }
-                    session.openWrite("base.apk", 0, res.body!!.contentLength()).use { out ->
-                        res.body!!.byteStream().copyTo(out)
-                        session.fsync(out)
-                    }
+        try {
+            installer.openSession(id).use { session ->
+                session.openWrite("base.apk", 0, apk.length()).use { out ->
+                    apk.inputStream().use { it.copyTo(out) }
+                    session.fsync(out)
                 }
-            } catch (e: Exception) {
-                session.abandon()
-                throw e
+                val status = PendingIntent.getBroadcast(
+                    context, id, Intent(context, UpdateStatusReceiver::class.java),
+                    PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                session.commit(status.intentSender)
             }
-            // Receive installer outcomes and expose required user confirmation.
-            val status = PendingIntent.getBroadcast(
-                context,
-                0,
-                Intent(context, UpdateStatusReceiver::class.java),
-                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-            session.commit(status.intentSender)
+        } catch (e: Exception) {
+            installer.abandonSession(id)
+            throw e
         }
-    } }
+    }
 }
 
 class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -147,7 +193,9 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         // Failures (offline, GitHub rate limit) just wait for the next run
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             try {
-                Updater.run(applicationContext, inputData.getBoolean(Updater.NOW, false))
+                if (Updater.canInstall(applicationContext)) {
+                    Updater.checkRelease()?.let { Updater.install(applicationContext, it, interactive = false) }
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) { Log.w("Updater", "Update check failed", e) }
@@ -163,15 +211,23 @@ class UpdateStatusReceiver : android.content.BroadcastReceiver() {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val message = when (status) {
             PackageInstaller.STATUS_SUCCESS -> "Update installed successfully"
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> "Tap the update notification to finish installation"
-            else -> "Update could not be installed; it will be retried"
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> "Waiting for Android installation confirmation"
+            else -> "Update could not be installed. Try again."
         }
         val prefs = context.getSharedPreferences("bigshelf-updater", Context.MODE_PRIVATE)
+        if (intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != prefs.getInt("session", -1)) return
         prefs.edit().putString("result", message).apply()
-        if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) prefs.edit().remove("session").apply()
+        if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Updater.confirmation.value = null
+            Updater.outcome.value = message
+            prefs.edit().remove("session").apply()
+            androidx.core.app.NotificationManagerCompat.from(context).cancel(3)
+            return
+        }
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             @Suppress("DEPRECATION")
             val confirmation = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+            Updater.confirmation.value = confirmation
             val manager = androidx.core.app.NotificationManagerCompat.from(context)
             manager.createNotificationChannel(androidx.core.app.NotificationChannelCompat.Builder(
                 "updates", androidx.core.app.NotificationManagerCompat.IMPORTANCE_DEFAULT).setName("Updates").build())

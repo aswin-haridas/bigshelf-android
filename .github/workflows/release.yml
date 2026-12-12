@@ -50,6 +50,19 @@ jobs:
             --out "bigshelf-$NAME.apk" aligned.apk
           "$TOOLS/apksigner" verify "bigshelf-$NAME.apk"
 
+      - name: Generate optional delta from the previous signed release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh release view --json tagName --jq .tagName)
+          [[ "$previous" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 0
+          gh release download "$previous" --pattern bigshelf.apk --output "$RUNNER_TEMP/previous.apk"
+          python3 .github/scripts/apk_delta.py "$RUNNER_TEMP/previous.apk" "bigshelf-$NAME.apk" "$RUNNER_TEMP/update.delta"
+          if [[ -f "$RUNNER_TEMP/update.delta" ]]; then
+            mv "$RUNNER_TEMP/update.delta" "bigshelf-from-$previous.delta"
+          fi
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -59,5 +72,6 @@ jobs:
         # permanent link to the newest build (the web app's Settings links there).
         run: |
           cp "bigshelf-$NAME.apk" bigshelf.apk
-          gh release create "v$NAME" "bigshelf-$NAME.apk" bigshelf.apk \
+          shopt -s nullglob
+          gh release create "v$NAME" "bigshelf-$NAME.apk" bigshelf.apk bigshelf-from-*.delta \
             --title "BigShelf v$NAME" --notes "$NOTES"

@@ -155,3 +155,22 @@ semantics apply to the shared segmented controls.
 Design references: [Google Photos collections](https://support.google.com/photos/thread/289829291/introducing-the-collections-view-find-what-you-need-faster?hl=en)
 for grouping library destinations, and [Pinterest discovery](https://help.pinterest.com/en/article/discover-ideas-on-pinterest)
 for keeping visual discovery near search. Existing swipeable posts and mosaic results remain in place.
+
+## App updates
+
+A normal launcher start checks the latest GitHub release without blocking sign-in. Choose
+**Install** to download it, or **Later** to skip this launch. Android may ask you to allow
+BigShelf to install apps and confirm the update. Installation restarts the app. Share intents
+skip the launch prompt. On Android 12 and later, the existing periodic updater also checks
+on unmetered networks when installation is allowed.
+
+The release workflow publishes both APK names and, when smaller, a
+`bigshelf-from-v<previous-version>.delta` asset. It reuses unchanged ZIP entry bytes from
+the previous signed APK. The app checks GitHub's SHA-256 digests and the installed APK's
+hash. Skipped versions, mismatched bases and failed patches fall back to the full APK.
+Android still checks the package and signing identity. Test an upgrade with two builds
+signed by the same key. A local debug build usually has a different key from CI.
+
+To measure a patch locally, run
+`python3 .github/scripts/apk_delta.py previous.apk current.apk update.delta`
+with a fresh output path. No patch is written if it would be as large as the APK.
