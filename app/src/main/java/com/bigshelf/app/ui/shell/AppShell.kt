@@ -5,9 +5,14 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import com.bigshelf.app.ui.theme.BsWeight
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -20,7 +25,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
@@ -91,7 +96,6 @@ import com.bigshelf.app.ui.screens.tools.PipelinesScreen
 import com.bigshelf.app.ui.screens.tools.RunScreen
 import com.bigshelf.app.ui.theme.BsColors
 import com.bigshelf.app.ui.theme.BsIcons
-import com.bigshelf.app.ui.theme.BsShapes
 import com.bigshelf.app.ui.theme.BsText
 import com.bigshelf.app.ui.theme.BsMotion
 
@@ -201,11 +205,24 @@ fun AppShell() {
  */
 val LocalBottomBarInset = staticCompositionLocalOf { 0.dp }
 
-/**
- * Labeled destinations for the app's main sections.
- */
+/** The indicator's leading edge accelerates first, then the trailing edge catches up. */
 @Composable
 private fun BottomBar(active: String, onSelect: (String) -> Unit) {
+    val activeIndex = TABS.indexOfFirst { it.route == active }.coerceAtLeast(0)
+    val indicator = updateTransition(targetState = activeIndex, label = "Bottom bar indicator")
+    val startEdge by indicator.animateFloat(
+        transitionSpec = {
+            spring(dampingRatio = 0.78f, stiffness = if (targetState < initialState) 720f else 420f)
+        },
+        label = "Indicator start edge",
+    ) { it + 0.1f }
+    val endEdge by indicator.animateFloat(
+        transitionSpec = {
+            spring(dampingRatio = 0.78f, stiffness = if (targetState > initialState) 720f else 420f)
+        },
+        label = "Indicator end edge",
+    ) { it + 0.9f }
+
     Row(
         Modifier
             .fillMaxWidth()
@@ -213,6 +230,21 @@ private fun BottomBar(active: String, onSelect: (String) -> Unit) {
             .drawBehind { drawLine(BsColors.Border, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
             .navigationBarsPadding()
             .height(64.dp)
+            .drawBehind {
+                val tabWidth = size.width / TABS.size
+                val widthInTabs = (endEdge - startEdge).coerceIn(0.64f, 1.55f)
+                val width = tabWidth * widthInTabs
+                val height = (52f - (widthInTabs - 0.8f) * 12f).dp.toPx()
+                val center = (startEdge + endEdge) * 0.5f * tabWidth
+                val physicalCenter = if (layoutDirection == LayoutDirection.Rtl) size.width - center else center
+                val left = (physicalCenter - width / 2f).coerceIn(0f, size.width - width)
+                drawRoundRect(
+                    color = BsColors.SurfaceActive.copy(alpha = 0.65f),
+                    topLeft = Offset(left, (size.height - height) / 2f),
+                    size = Size(width, height),
+                    cornerRadius = CornerRadius(height / 2f),
+                )
+            }
             .selectableGroup(),
     ) {
         TABS.forEach { tab ->

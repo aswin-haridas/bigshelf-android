@@ -28,7 +28,6 @@ import com.bigshelf.app.state.AuthStore
 import com.bigshelf.app.state.rememberQuery
 import com.bigshelf.app.ui.LocalProfile
 import com.bigshelf.app.ui.canOpen
-import androidx.compose.ui.platform.LocalUriHandler
 import com.bigshelf.app.ui.Routes
 import com.bigshelf.app.ui.components.BsIcon
 import com.bigshelf.app.ui.components.PageHeader
@@ -69,14 +68,13 @@ private fun Group(title: String? = null, content: @Composable () -> Unit) {
     }
 }
 
-/** 56dp row: icon, label, optional trailing hint, caret. Hairline above all but the first. */
+/** A row with an icon, a label, and an optional caret. Dividers separate adjacent rows. */
 @Composable
 private fun LibraryRow(
     label: String,
     icon: ImageVector?,
     onClick: () -> Unit,
     divider: Boolean = false,
-    trailing: String? = null,
     color: Color = BsColors.Foreground,
     caret: Boolean = true,
 ) {
@@ -92,20 +90,14 @@ private fun LibraryRow(
     ) {
         if (icon != null) BsIcon(icon, size = 20.dp, tint = if (color == BsColors.Foreground) BsColors.Muted else color)
         Text(label, Modifier.weight(1f), style = BsText.Sm, color = color)
-        if (trailing != null) Text(trailing, style = BsText.Xs, color = BsColors.MutedFaint)
         if (caret) BsIcon(BsIcons.CaretRight, size = 16.dp, tint = BsColors.MutedFaint)
     }
 }
 
-/**
- * Library tab: everything the web sidebar holds beyond the bottom-bar sections - upload,
- * Archive, Bin, the tools, Settings, Log out and storage used.
- */
+/** Library tab with photo management, native tools, and account settings. */
 @Composable
 fun LibraryScreen(onNavigate: (String) -> Unit) {
     val profile = LocalProfile.current.value
-    val uri = LocalUriHandler.current
-    fun webPage(route: String) = uri.openUri("${BigShelfApp.api.baseUrl.trimEnd('/')}/$route")
     val scope = rememberCoroutineScope()
     val storage = rememberQuery("storage", invalidatedBy = setOf("photos")) { BigShelfApp.api.storage() }
     // System photo picker stands in for the web dropzone / file dialog
@@ -128,27 +120,26 @@ fun LibraryScreen(onNavigate: (String) -> Unit) {
             }
             Group("Your library") {
                 LibraryRow("Albums", BsIcons.Stack, onClick = { onNavigate(Routes.ALBUMS) })
-                if (canOpen(profile, Routes.FAMILY_TREE)) LibraryRow("Family tree", BsIcons.Users, trailing = "Web", onClick = { webPage(Routes.FAMILY_TREE) })
-                if (canOpen(profile, Routes.MEME_SEARCH)) LibraryRow("Meme search", BsIcons.MagnifyingGlass, onClick = { onNavigate(Routes.MEME_SEARCH) })
+                if (canOpen(profile, Routes.MEME_SEARCH)) {
+                    LibraryRow("Meme search", BsIcons.MagnifyingGlass, divider = true, onClick = { onNavigate(Routes.MEME_SEARCH) })
+                }
+                if (canOpen(profile, Routes.COMPOSER)) {
+                    LibraryRow("Composer", BsIcons.Sparkle, divider = true, onClick = { onNavigate(Routes.COMPOSER) })
+                }
                 LibraryRow("Sharing", BsIcons.ShareNetwork, divider = true, onClick = { onNavigate(Routes.SHARING) })
                 LibraryRow("Archive", BsIcons.Archive, divider = true, onClick = { onNavigate(Routes.ARCHIVE) })
                 LibraryRow("Bin", BsIcons.Trash, divider = true, onClick = { onNavigate(Routes.BIN) })
             }
-            Group("Backup & import") {
+            Group("Storage & upload") {
                 LibraryRow("Storage", BsIcons.Folder, onClick = { onNavigate(Routes.STORAGE) })
                 LibraryRow("Upload photos", BsIcons.UploadSimple, divider = true, caret = false, onClick = upload)
             }
-            if (canOpen(profile, Routes.COMPOSER)) Group("Create & explore") {
-                LibraryRow("Matches", BsIcons.Images, trailing = "Web", onClick = { webPage(Routes.MATCHES) })
-                LibraryRow("Composer", BsIcons.Sparkle, onClick = { onNavigate(Routes.COMPOSER) })
-            }
-            if (canOpen(profile, Routes.LOGS)) Group("Advanced") {
-                LibraryRow("Reviews", BsIcons.Images, trailing = "Web", onClick = { webPage(Routes.REVIEWS) })
-                LibraryRow("Logs", BsIcons.Folder, trailing = "Web", onClick = { webPage(Routes.LOGS) })
-                LibraryRow("Pipelines", BsIcons.FlowArrow, onClick = { onNavigate(Routes.PIPELINES) })
-            }
             Group {
-                LibraryRow("Settings", BsIcons.Gear, onClick = { onNavigate(Routes.SETTINGS) })
+                val showPipelines = canOpen(profile, Routes.PIPELINES)
+                if (showPipelines) {
+                    LibraryRow("Pipelines", BsIcons.FlowArrow, onClick = { onNavigate(Routes.PIPELINES) })
+                }
+                LibraryRow("Settings", BsIcons.Gear, divider = showPipelines, onClick = { onNavigate(Routes.SETTINGS) })
                 LibraryRow("Log out", BsIcons.SignOut, divider = true, color = BsColors.Danger, caret = false, onClick = {
                     scope.launch { AuthStore.logout() }
                 })

@@ -725,8 +725,6 @@ class Api(context: Context, val baseUrl: String) {
 
     suspend fun systemStats() = get("/api/v1/system/stats", SystemStats.serializer())
 
-    suspend fun regenerateThumbnails() = send("POST", "/api/v1/system/regenerate-thumbnails", JobStatus.serializer())
-
     // ---------- Upload ----------
 
     /**

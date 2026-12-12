@@ -308,9 +308,6 @@ data class SystemStats(
 )
 
 @Serializable
-data class JobStatus(val status: String = "")
-
-@Serializable
 data class PhotoQuality(val score: Double = 0.0, val best: Boolean = false)
 
 // ---------- Pipelines (modules/ai/types.ts) ----------

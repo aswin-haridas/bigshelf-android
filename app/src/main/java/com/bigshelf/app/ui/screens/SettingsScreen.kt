@@ -5,6 +5,8 @@ import com.bigshelf.app.ui.Routes
 import com.bigshelf.app.ui.canOpen
 import com.bigshelf.app.ui.workspaceProfiles
 import com.bigshelf.app.state.AuthStore
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -235,31 +237,59 @@ private fun TabsRow(label: String, hint: String, content: @Composable () -> Unit
 private fun WorkspaceProfileRow() {
     val scope = rememberCoroutineScope()
     val profile = LocalProfile.current
-    var expanded by remember { mutableStateOf(false) }
+    var showProfiles by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    SettingRow("Workspace profile", null) {
-        Box {
-            BsButton(onClick = { if (profile.failed) scope.launch { profile.refresh() } else expanded = true },
-                enabled = !saving && (profile.failed || profile.value != null), variant = ButtonVariant.Secondary) {
-                Text(if (profile.failed) "Retry" else profile.value ?: "Loading…")
+    fun chooseProfile(option: String) {
+        showProfiles = false
+        if (option == profile.value) return
+        saving = true
+        scope.launch {
+            try {
+                profile.select(option)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                toast.error("Couldn’t save workspace profile")
+            } finally {
+                saving = false
             }
-            androidx.compose.material3.DropdownMenu(expanded, { expanded = false }) {
-                workspaceProfiles.forEach { option ->
-                    androidx.compose.material3.DropdownMenuItem(text = { Text(option) }, onClick = {
-                        expanded = false
-                        saving = true
-                        scope.launch {
-                            try {
-                                profile.select(option)
-                            } catch (e: kotlinx.coroutines.CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                toast.error("Couldn’t save workspace profile")
-                            } finally {
-                                saving = false
-                            }
+        }
+    }
+
+    SettingRow("Workspace profile", null) {
+        BsButton(
+            onClick = {
+                if (profile.failed) scope.launch { profile.refresh() }
+                else showProfiles = true
+            },
+            enabled = !saving && (profile.failed || profile.value != null),
+            variant = ButtonVariant.Secondary,
+        ) {
+            Text(if (profile.failed) "Retry" else profile.value ?: "Loading…")
+        }
+    }
+    if (showProfiles) {
+        BsModal(title = "Workspace profile", onClose = { showProfiles = false }) {
+            SettingsCard {
+                Column(Modifier.selectableGroup()) {
+                    workspaceProfiles.forEachIndexed { index, option ->
+                        val selected = option == profile.value
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .divider(index > 0)
+                                .selectable(selected = selected, role = Role.RadioButton) {
+                                    chooseProfile(option)
+                                }
+                                .heightIn(min = 52.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(option, Modifier.weight(1f), style = BsText.Sm)
+                            if (selected) BsIcon(BsIcons.Check, size = 18.dp)
                         }
-                    })
+                    }
                 }
             }
         }
@@ -273,7 +303,6 @@ fun SettingsScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var stats by remember { mutableStateOf<SystemStats?>(null) }
     var statsError by remember { mutableStateOf(false) }
-    var regenerating by remember { mutableStateOf(false) }
 
     // Live CPU / memory, polled like the web's refetchInterval
     LaunchedEffect(Unit) {
@@ -356,29 +385,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                             }
                             BsProgress(value)
                         }
-                    }
-                }
-                // Outside the stats conditional: maintenance works even when stats fail to load
-                SettingRow("Thumbnails", null, Modifier.divider(true)) {
-                    BsButton(
-                        onClick = {
-                            regenerating = true
-                            scope.launch {
-                                try {
-                                    if (api.regenerateThumbnails().status == "started") toast.success("Regenerating thumbnails in the background")
-                                    else toast.info("Thumbnails are already being regenerated")
-                                } catch (_: Exception) {
-                                    toast.error("Couldn't start regenerating thumbnails")
-                                } finally {
-                                    regenerating = false
-                                }
-                            }
-                        },
-                        variant = ButtonVariant.Secondary,
-                        enabled = !regenerating,
-                    ) {
-                        // Text only: with an icon the button squeezed "Thumbnails" into "Thumbn/ails"
-                        if (regenerating) Spinner(size = 16.dp) else Text("Regenerate")
                     }
                 }
                 if (Updater.supported()) AutoUpdateRow()

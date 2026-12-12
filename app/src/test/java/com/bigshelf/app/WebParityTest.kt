@@ -15,17 +15,16 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class WebParityTest {
-    @Test fun profileDestinationsMatchTheWeb() {
-        val portrait = setOf("matches", "composer", "swipe")
-        val advanced = setOf("organize", "duplicates", "rating", "pipelines/runs/42", "reviews", "logs")
-        val family = setOf("family-tree")
+    @Test fun nativeProfileDestinationsMatchTheWeb() {
+        val portrait = setOf("composer", "swipe")
+        val advanced = setOf("organize", "duplicates", "rating", "pipelines/runs/42")
         val meme = setOf("meme-search")
-        val gated = portrait + advanced + family + meme
+        val gated = portrait + advanced + meme
         val expected = mapOf(
             "Pokémon" to portrait + advanced,
             "Photographer" to advanced,
-            "Normal user" to family,
-            "Meme collector" to family + meme,
+            "Normal user" to emptySet(),
+            "Meme collector" to meme,
             null to emptySet(),
         )
         for ((profile, allowed) in expected) {
