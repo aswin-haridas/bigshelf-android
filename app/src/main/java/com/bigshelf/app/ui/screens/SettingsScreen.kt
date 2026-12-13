@@ -197,7 +197,7 @@ private fun SkippedPeople() {
                                     try {
                                         api.unskipPerson(person.id)
                                         PhotoEvents.invalidate("people")
-                                        toast.success("${person.name} will appear in Matches again")
+                                        toast.success("${person.name} will appear in Cluster again")
                                     } catch (_: Exception) {
                                         toast.error("Couldn't unskip this person")
                                     } finally {

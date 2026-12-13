@@ -520,9 +520,9 @@ class Api(context: Context, val baseUrl: String) {
     }
 
     /** Never show this person in Composer again (undone from Settings). */
-    suspend fun skipPerson(personId: String) = sendUnit("POST", "/api/v1/triplets/skip/$personId")
+    suspend fun skipPerson(personId: String) = sendUnit("POST", "/api/v1/cluster/skip/$personId")
 
-    suspend fun unskipPerson(personId: String) = sendUnit("DELETE", "/api/v1/triplets/skip/$personId")
+    suspend fun unskipPerson(personId: String) = sendUnit("DELETE", "/api/v1/cluster/skip/$personId")
 
     // ---------- Editing ----------
 

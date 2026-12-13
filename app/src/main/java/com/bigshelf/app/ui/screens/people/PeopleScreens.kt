@@ -244,7 +244,7 @@ fun FacesScreen(query: QueryState<List<FaceItem>>, onFace: (String) -> Unit, onT
                     enabled = !clustering && faces.isNotEmpty(),
                     loading = clustering,
                     textStyle = BsText.Xs,
-                ) { Text(if (clustering) "Clustering…" else "Cluster faces") }
+                ) { Text(if (clustering) "Grouping…" else "Group faces") }
                 BsButton(
                     onClick = {
                         selecting = !selecting

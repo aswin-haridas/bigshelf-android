@@ -173,7 +173,7 @@ private class OrganizeReviewModel : ViewModel() {
             if (photos.size != 2) return null
             return photoPrompt(kind, photos) { answer ->
                 api.saveMatchFeedback(photos.map { it.id }, kind.apiName, answer)
-                PhotoEvents.invalidate("people", "triplets")
+                PhotoEvents.invalidate("people", "cluster")
             }
         }
         if (kind == OrganizeKind.FACE) {
