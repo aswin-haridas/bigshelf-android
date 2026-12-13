@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -151,16 +150,12 @@ fun LoadError(onRetry: (() -> Unit)?, modifier: Modifier = Modifier, what: Strin
     }
 }
 
-/** Screen loader: the web's `<ScreenLoader />`, centred in the space left below the header, plus an optional shimmering line. */
+/** Reserve space for tool content without blocking the rest of the screen. */
 @Composable
-fun LoadingText(modifier: Modifier = Modifier, text: String? = null) {
-    Column(
-        modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-    ) {
-        TriangleLoader()
-        if (text != null) ShinyText(text, textAlign = TextAlign.Center)
+fun ToolPlaceholder() {
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Skeleton(Modifier.fillMaxWidth(0.52f).height(18.dp).clip(BsShapes.Full))
+        Skeleton(Modifier.fillMaxWidth().height(144.dp).clip(BsShapes.Xl))
     }
 }
 

@@ -38,7 +38,7 @@ import com.bigshelf.app.ui.components.BsButton
 import com.bigshelf.app.ui.components.BsIconButton
 import com.bigshelf.app.ui.components.ButtonVariant
 import com.bigshelf.app.ui.components.EmptyState
-import com.bigshelf.app.ui.components.LoadingText
+import com.bigshelf.app.ui.components.ToolPlaceholder
 import com.bigshelf.app.ui.components.toast
 import com.bigshelf.app.ui.components.bsClickable
 import com.bigshelf.app.ui.shell.LocalBottomBarInset
@@ -175,7 +175,7 @@ fun RatingScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
         }
 
         when {
-            loading -> LoadingText(text = "Picking photos…")
+            loading -> ToolPlaceholder()
             current == null && loadFailed -> Column(
                 Modifier.fillMaxSize().padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

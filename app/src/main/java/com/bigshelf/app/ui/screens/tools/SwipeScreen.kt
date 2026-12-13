@@ -62,7 +62,7 @@ import com.bigshelf.app.ui.components.BsIcon
 import com.bigshelf.app.ui.components.BsIconButton
 import com.bigshelf.app.ui.components.ButtonVariant
 import com.bigshelf.app.ui.components.EmptyState
-import com.bigshelf.app.ui.components.LoadingText
+import com.bigshelf.app.ui.components.ToolPlaceholder
 import com.bigshelf.app.ui.components.PageHeader
 import com.bigshelf.app.ui.components.toast
 import com.bigshelf.app.ui.shell.LocalBottomBarInset
@@ -245,7 +245,7 @@ fun SwipeScreen(onBack: () -> Unit) {
         }
 
         when {
-            current == null && (loading || pendingWrites > 0 || undoing) -> LoadingText(text = "Picking photos…")
+            current == null && (loading || pendingWrites > 0 || undoing) -> ToolPlaceholder()
             current == null && loadError -> LoadError(onRetry = { refill++ })
             current == null -> EmptyState(
                 "Nothing left to swipe",

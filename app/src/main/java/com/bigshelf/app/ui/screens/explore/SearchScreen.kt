@@ -37,11 +37,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import com.bigshelf.app.ui.photos.AvatarTile
+import com.bigshelf.app.ui.photos.personImageSrc
+import com.bigshelf.app.ui.components.Skeleton
 import androidx.compose.ui.unit.dp
 import com.bigshelf.app.BigShelfApp
 import com.bigshelf.app.data.PhotoFilter
-import com.bigshelf.app.data.PlaceNames
 import com.bigshelf.app.state.rememberQuery
 import com.bigshelf.app.ui.Routes
 import com.bigshelf.app.ui.components.BsSearchBar
@@ -63,7 +64,7 @@ private val CARD = 136.dp
  * file name and tagged person.
  */
 @Composable
-fun SearchScreen(onNavigate: (String) -> Unit, onOpenPhoto: (String) -> Unit) {
+internal fun SearchScreen(collections: GalleryCollections, onNavigate: (String) -> Unit, onOpenPhoto: (String) -> Unit) {
     var search by rememberSaveable { mutableStateOf("") }
     var q by rememberSaveable { mutableStateOf("") }
     // Debounced 300ms, like Home's search box
@@ -80,7 +81,20 @@ fun SearchScreen(onNavigate: (String) -> Unit, onOpenPhoto: (String) -> Unit) {
         }
     }
     Column(Modifier.fillMaxSize()) {
-        PageHeader("Search") {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            BsSearchBar(
+                search,
+                {
+                    search = it
+                    image = null
+                },
+                Modifier.weight(1f),
+                placeholder = "Search your photos",
+            )
             BsIconButton(
                 BsIcons.Image,
                 "Search by image",
@@ -88,34 +102,25 @@ fun SearchScreen(onNavigate: (String) -> Unit, onOpenPhoto: (String) -> Unit) {
                 active = image != null,
             )
         }
-        BsSearchBar(
-            search,
-            {
-                search = it
-                image = null // typing switches back to text search
-            },
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-            placeholder = "People, places, things, colours…",
-        )
         val searching = image
         when {
             searching != null -> ImageResults(searching, onClear = { image = null }, onOpenPhoto)
-            q.isEmpty() -> Explore(onNavigate)
-            else -> Results(q, onNavigate, onOpenPhoto)
+            q.isEmpty() -> Explore(collections, onNavigate)
+            else -> Results(q, collections, onNavigate, onOpenPhoto)
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Explore(onNavigate: (String) -> Unit) {
+private fun Explore(collections: GalleryCollections, onNavigate: (String) -> Unit) {
     val api = BigShelfApp.api
-    val context = LocalContext.current
-    val albums = rememberQuery("albums-top", invalidatedBy = setOf("albums", "photos")) { api.albums(topLevel = true) }
-    val places = rememberQuery("places", invalidatedBy = setOf("photos")) { PlaceNames.places(context) }
-    val events = rememberQuery("events-preview", invalidatedBy = setOf("photos")) { api.events(limit = 12) }
+    val albums = collections.albums
+    val events = collections.events
+    val places = collections.places
+    val people = collections.people.data?.items.orEmpty().filter { !it.isSkipped && it.photoCount > 0 }.take(16)
     val bursts = rememberQuery("bursts-count", invalidatedBy = setOf("photos")) { api.bursts(limit = 1).total }
-    val things = rememberQuery("tags", invalidatedBy = setOf("photos")) { api.tags() }
+    val things = collections.things
     val unorganized = rememberQuery("unorganized-count", invalidatedBy = setOf("photos", "albums")) {
         api.photos(1, size = 1, filter = PhotoFilter(unorganized = true)).total
     }
@@ -127,10 +132,25 @@ private fun Explore(onNavigate: (String) -> Unit) {
         contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + LocalBottomBarInset.current),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
+        item(key = "shortcuts") {
+            LazyRow(contentPadding = row, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { Chip("Map", { onNavigate(Routes.map()) }, icon = BsIcons.MapTrifold) }
+                item { Chip("Trips & events", { onNavigate(Routes.EVENTS) }, icon = BsIcons.CalendarBlank) }
+                item { Chip("Best shots", { onNavigate(Routes.BURSTS) }, icon = BsIcons.Sparkle) }
+            }
+        }
+        if (people.isNotEmpty()) item(key = "people") {
+            SectionHeader("People", actions = listOf("See all" to { onNavigate(Routes.PEOPLE) }))
+            LazyRow(contentPadding = row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(people, key = { it.id }) { person ->
+                    AvatarTile(personImageSrc(person), person.name, null, { onNavigate(Routes.person(person.id)) }, Modifier.width(76.dp))
+                }
+            }
+        }
         item(key = "albums") {
             SectionHeader("Albums", actions = listOf("New album" to { creating = true }, "See all" to { onNavigate(Routes.ALBUMS) }))
             if (albums.data.isNullOrEmpty()) {
-                BrowseStatus(albums.isLoading, albums.isError, "Loading albums…", "No albums yet", albums::refetch)
+                BrowseStatus(albums.isLoading, albums.isError, "No albums yet", albums::refetch)
             } else {
                 LazyRow(contentPadding = row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(albums.data.orEmpty(), key = { it.id }) { album ->
@@ -153,7 +173,7 @@ private fun Explore(onNavigate: (String) -> Unit) {
             )
             val list = places.data.orEmpty()
             if (list.isEmpty()) {
-                BrowseStatus(places.isLoading, places.isError, "Finding places…", "No places yet", places::refetch)
+                BrowseStatus(places.isLoading, places.isError, "No places yet", places::refetch)
             } else {
                 LazyRow(contentPadding = row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(list.take(15), key = { "${it.name}-${it.latitude}" }) { place ->
@@ -172,7 +192,7 @@ private fun Explore(onNavigate: (String) -> Unit) {
             SectionHeader("Events & trips", actions = listOf("See all" to { onNavigate(Routes.EVENTS) }))
             val list = events.data?.items.orEmpty()
             if (list.isEmpty()) {
-                BrowseStatus(events.isLoading, events.isError, "Grouping your photos…", "No events yet", events::refetch)
+                BrowseStatus(events.isLoading, events.isError, "No events yet", events::refetch)
             } else {
                 LazyRow(contentPadding = row, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(list, key = { it.id }) { event ->
@@ -234,7 +254,7 @@ private fun Explore(onNavigate: (String) -> Unit) {
 }
 
 @Composable
-private fun BrowseStatus(loading: Boolean, error: Boolean, loadingText: String, emptyText: String, retry: () -> Unit) {
+private fun BrowseStatus(loading: Boolean, error: Boolean, emptyText: String, retry: () -> Unit) {
     if (error) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).bsClickable(onClick = retry).padding(vertical = 8.dp),
@@ -243,25 +263,28 @@ private fun BrowseStatus(loading: Boolean, error: Boolean, loadingText: String, 
             Text("Couldn't load. Try again", style = BsText.Xs, color = BsColors.Muted)
         }
     } else {
-        Text(if (loading) loadingText else emptyText, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = BsText.Xs, color = BsColors.Muted)
+        if (loading) {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(3) { Skeleton(Modifier.size(CARD).clip(BsShapes.Xl)) }
+            }
+        } else Text(emptyText, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = BsText.Xs, color = BsColors.Muted)
     }
 }
 
 /** Query typed: matching people, albums, places and colours as chips over the photo results. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Results(q: String, onNavigate: (String) -> Unit, onOpenPhoto: (String) -> Unit) {
+private fun Results(q: String, collections: GalleryCollections, onNavigate: (String) -> Unit, onOpenPhoto: (String) -> Unit) {
     val api = BigShelfApp.api
-    val context = LocalContext.current
     val showAi = BigShelfApp.settings.showAi
-    val people = rememberQuery("people-all", invalidatedBy = setOf("people")) { api.people().items }
-    val albums = rememberQuery("albums-all", invalidatedBy = setOf("albums")) { api.albums() }
-    val places = rememberQuery("places", invalidatedBy = setOf("photos")) { PlaceNames.places(context) }
+    val people = collections.people
+    val albums = collections.allAlbums
+    val places = collections.places
     val photos = rememberQuery("search", q, invalidatedBy = setOf("photos")) { api.searchPhotos(q) }
 
     fun matches(name: String) = name.contains(q, ignoreCase = true)
-    val personHits = people.data.orEmpty().filter { !it.isSkipped && matches(it.name) }.take(8)
-    val albumHits = albums.data.orEmpty().filter { matches(it.title) }.take(8)
+    val personHits = people.data?.items.orEmpty().filter { !it.isSkipped && matches(it.name) }.take(8)
+    val albumHits = (albums.data ?: collections.albums.data.orEmpty()).filter { matches(it.title) }.take(8)
     val placeHits = places.data.orEmpty().filter { matches(it.name) }.take(8)
     val colorHits = PHOTO_COLORS.filter { (id, label) -> matches(label) || id.startsWith(q, ignoreCase = true) }
     val results = photos.data.orEmpty().let { all -> if (showAi) all else all.filterNot { it.isAiImage } }

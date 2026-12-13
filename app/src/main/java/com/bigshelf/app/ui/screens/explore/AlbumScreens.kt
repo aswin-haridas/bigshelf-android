@@ -61,7 +61,9 @@ import com.bigshelf.app.ui.components.BsModal
 import com.bigshelf.app.ui.components.ButtonVariant
 import com.bigshelf.app.ui.components.ConfirmModal
 import com.bigshelf.app.ui.components.EmptyState
-import com.bigshelf.app.ui.components.LoadingText
+import com.bigshelf.app.ui.photos.GalleryPlaceholder
+import com.bigshelf.app.state.QueryState
+import com.bigshelf.app.ui.components.LoadError
 import com.bigshelf.app.ui.components.PageHeader
 import com.bigshelf.app.ui.components.bsClickable
 import com.bigshelf.app.ui.components.toast
@@ -110,8 +112,7 @@ private fun withDescendants(albums: List<AlbumListItem>, id: String): Set<String
 
 /** All top-level albums as a grid of covers, with New album. */
 @Composable
-fun AlbumsScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
-    val albums = rememberQuery("albums-top", invalidatedBy = setOf("albums", "photos")) { BigShelfApp.api.albums(topLevel = true) }
+fun AlbumsScreen(albums: QueryState<List<AlbumListItem>>, onBack: () -> Unit, onNavigate: (String) -> Unit) {
     var creating by remember { mutableStateOf(false) }
     val list = albums.data.orEmpty()
     Column(Modifier.fillMaxSize()) {
@@ -123,7 +124,8 @@ fun AlbumsScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
             BsIconButton(BsIcons.Plus, "New album", onClick = { creating = true }, tint = BsColors.Foreground)
         }
         when {
-            albums.isLoading && albums.data == null -> LoadingText()
+            albums.isLoading && albums.data == null -> GalleryPlaceholder()
+            albums.isError && albums.data == null -> LoadError(albums::refetch, what = "albums")
             list.isEmpty() -> EmptyState("No albums yet")
             else -> AlbumGrid(list, onOpen = { onNavigate(Routes.album(it.id)) })
         }

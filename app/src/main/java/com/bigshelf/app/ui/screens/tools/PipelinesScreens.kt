@@ -47,7 +47,7 @@ import com.bigshelf.app.ui.components.BsIconButton
 import com.bigshelf.app.ui.components.BsProgress
 import com.bigshelf.app.ui.components.ButtonVariant
 import com.bigshelf.app.ui.components.EmptyState
-import com.bigshelf.app.ui.components.LoadingText
+import com.bigshelf.app.ui.components.ToolPlaceholder
 import com.bigshelf.app.ui.components.PageHeader
 import com.bigshelf.app.ui.components.Spinner
 import com.bigshelf.app.ui.components.bsClickable
@@ -213,7 +213,7 @@ fun PipelinesScreen(onBack: () -> Unit, onRun: (String) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         PageHeader("Pipelines", leading = { BsIconButton(BsIcons.ArrowLeft, "Back", onClick = onBack, tint = BsColors.Foreground) })
         when {
-            data == null && query.isLoading -> LoadingText()
+            data == null && query.isLoading -> ToolPlaceholder()
             data == null -> EmptyState("Couldn't load pipelines")
             else -> LazyColumn(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp + LocalBottomBarInset.current),
@@ -437,7 +437,7 @@ fun RunScreen(runId: String, onBack: () -> Unit) {
             }
         }
         if (run == null) {
-            if (query.isLoading) LoadingText() else EmptyState("Run not found")
+            if (query.isLoading) ToolPlaceholder() else EmptyState("Run not found")
             return@Column
         }
 

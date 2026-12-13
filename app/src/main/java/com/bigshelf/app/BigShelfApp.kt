@@ -46,8 +46,7 @@ class BigShelfApp : Application(), SingletonImageLoader.Factory {
                     else chain.withRequest(chain.request.newBuilder().diskCacheKey(url.substringBefore('?')).build()).proceed()
                 })
             }
-            // Tiles fade in like the web's `starting:opacity-0 duration-300`
-            .crossfade(300)
+            .crossfade(120)
             .build()
 
     companion object {

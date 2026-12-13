@@ -56,7 +56,7 @@ import com.bigshelf.app.ui.components.BsSearchBar
 import com.bigshelf.app.ui.components.BsTabs
 import com.bigshelf.app.ui.components.ButtonVariant
 import com.bigshelf.app.ui.components.EmptyState
-import com.bigshelf.app.ui.components.LoadingText
+import com.bigshelf.app.ui.photos.GalleryPlaceholder
 import com.bigshelf.app.ui.components.Spinner
 import com.bigshelf.app.ui.components.TabItem
 import com.bigshelf.app.ui.components.bsClickable
@@ -119,7 +119,8 @@ fun PeopleScreen(query: QueryState<PersonList>, onPerson: (String) -> Unit, onTa
             BsSearchBar(search, { search = it }, Modifier.fillMaxWidth(), placeholder = "Search profiles")
         }
         when {
-            query.isLoading -> LoadingText()
+            query.isLoading -> GalleryPlaceholder()
+            query.isError && query.data == null -> com.bigshelf.app.ui.components.LoadError(query::refetch, what = "people")
             people.isEmpty() -> EmptyState(
                 if (search.isNotEmpty()) "No profiles matching \"$search\"" else "No profiles yet",
             )
@@ -258,7 +259,7 @@ fun FacesScreen(query: QueryState<List<FaceItem>>, onFace: (String) -> Unit, onT
         }
         Box(Modifier.weight(1f)) {
             when {
-                query.isLoading -> LoadingText()
+                query.isLoading -> GalleryPlaceholder()
                 faces.isEmpty() -> EmptyState("No untagged faces", description = "Detected faces without a name will appear here.")
                 else -> FaceGrid {
                     items(faces, key = { it.id }) { face ->
@@ -326,7 +327,7 @@ fun FacesScreen(query: QueryState<List<FaceItem>>, onFace: (String) -> Unit, onT
 fun UntaggedScreen(query: QueryState<PhotoPage>, onOpenPhoto: (String) -> Unit, onTab: (PeopleTab) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         PeopleHeader(PeopleTab.Untagged, onTab)
-        if (query.isLoading) LoadingText()
+        if (query.isLoading) GalleryPlaceholder()
         else ImagesGrid(
             photos = query.data?.items.orEmpty(),
             onOpen = { onOpenPhoto(it.id) },
@@ -384,7 +385,7 @@ fun PersonScreen(personId: String, onBack: () -> Unit, onOpenPhoto: (String) -> 
         }
         if (slideshow && data != null) Slideshow(data.items, onClose = { slideshow = false })
         when {
-            query.isLoading -> LoadingText()
+            query.isLoading -> GalleryPlaceholder()
             data == null -> EmptyState("No photos")
             else -> ImagesGrid(
                 photos = data.items,
@@ -476,7 +477,7 @@ fun FacePhotosScreen(faceId: String, onBack: () -> Unit, onOpenPhoto: (String) -
             BsIconButton(BsIcons.Trash, "Forget face", onClick = ::forget, loading = busy == "forget", enabled = data != null, tint = BsColors.Danger)
         }
         when {
-            query.isLoading -> LoadingText()
+            query.isLoading -> GalleryPlaceholder()
             data == null -> EmptyState("No photos found")
             else -> ImagesGrid(
                 photos = data.items,

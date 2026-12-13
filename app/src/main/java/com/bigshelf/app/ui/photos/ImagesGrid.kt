@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import com.bigshelf.app.ui.components.LoadError
@@ -37,8 +38,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -179,6 +178,7 @@ fun ImagesGrid(
             // Tiles are keyed by photo id; explore blocks by "block-" + their first photo's id
             state.layoutInfo.visibleItemsInfo.maxOfOrNull { indexById[(it.key as? String)?.removePrefix("block-")] ?: -1 } ?: -1
         }.distinctUntilChanged().collectLatest { last ->
+            if (last < 0) return@collectLatest
             val loader = SingletonImageLoader.get(context)
             val requests = photos.subList(minOf(last + 1, photos.size), minOf(last + 1 + PREFETCH_AHEAD, photos.size)).mapNotNull { photo ->
                 val src = photo.thumbnailUrl ?: photo.imageSrc ?: return@mapNotNull null
@@ -219,8 +219,7 @@ fun ImagesGrid(
             horizontalArrangement = Arrangement.spacedBy(gap),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            // Fixed first item: the grid anchors on it, so pages arriving above the footer
-            // don't drag the view down to "Loading…"
+            // Keep a stable scroll anchor as the first page arrives.
             item(key = "top", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth()) }
             if (header != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) { header() }
             if (explore) {
@@ -242,7 +241,7 @@ fun ImagesGrid(
             }
             item(key = "footer", span = { GridItemSpan(maxLineSpan) }) {
                 when {
-                    isFetchingNextPage -> FooterText("Loading…", 16.dp)
+                    isFetchingNextPage -> if (photos.isEmpty()) GalleryPlaceholder()
                     isError -> LoadError(onRetry = onRetry)
                     photos.isEmpty() -> if (showEmptyState) FooterText("No photos found", 64.dp)
                 }
@@ -310,12 +309,7 @@ private fun DateHeader(label: String, count: Int, selectable: List<Photo>?, modi
     Row(
         modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 4.dp)
-            .background(BsColors.Background.copy(alpha = 0.85f))
-            .drawBehind {
-                drawLine(BsColors.Border.copy(alpha = 0.4f), Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
-            }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -348,9 +342,7 @@ private fun DateHeader(label: String, count: Int, selectable: List<Photo>?, modi
         Text(
             label,
             Modifier.weight(1f).semantics { heading() },
-            style = BsText.Xs.copy(
-                fontWeight = BsWeight.Semibold,
-            ),
+            style = BsText.Base.copy(fontWeight = BsWeight.Semibold),
             color = BsColors.Foreground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -374,3 +366,17 @@ private fun FooterText(text: String, vertical: androidx.compose.ui.unit.Dp, styl
     )
 }
 
+
+/** Matches the timeline geometry while session and first-page requests complete. */
+@Composable
+internal fun GalleryPlaceholder() {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        repeat(5) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                repeat(3) {
+                    Box(Modifier.weight(1f).aspectRatio(0.75f).background(BsColors.Surface))
+                }
+            }
+        }
+    }
+}

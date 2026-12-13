@@ -62,6 +62,34 @@ class FeedAndSwipeTest {
         assertEquals(listOf(Verdict.Bin, Verdict.Rework, Verdict.RaiseScore), swipeVerdictButtons)
     }
 
+    @Test fun cachedPageAppearsBeforeRefreshAndSurvivesNetworkFailure() = runBlocking {
+        val response = CompletableDeferred<PhotoPage>()
+        val feed = PagedPhotos(this) { _, _ -> response.await() }
+        feed.refresh { PhotoPage(items = listOf(photo("cached")), total = 1) }
+        yield()
+        assertTrue(feed.isFetching)
+        assertEquals("cached", feed.photos.single().id)
+        response.completeExceptionally(java.io.IOException("offline"))
+        yield()
+        assertTrue(feed.isError)
+        assertEquals("cached", feed.photos.single().id)
+    }
+
+    @Test fun freshPageReplacesCachedPhotosAndCursor() = runBlocking {
+        val feed = PagedPhotos(this) { page, cursor ->
+            if (page == 1) PhotoPage(items = listOf(photo("new")), nextCursor = "next")
+            else {
+                assertEquals("next", cursor)
+                PhotoPage(items = listOf(photo("more")))
+            }
+        }
+        feed.refresh { PhotoPage(items = listOf(photo("old")), nextCursor = "stale") }
+        yield()
+        feed.fetchNextPage()
+        yield()
+        assertEquals(listOf("new", "more"), feed.photos.map { it.id })
+    }
+
     @Test fun failedPagesExposeAnErrorAndRetryTheSamePage() = runBlocking {
         val calls = mutableListOf<Int>()
         var fail = true

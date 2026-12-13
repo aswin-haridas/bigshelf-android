@@ -105,13 +105,14 @@ class PagedPhotos(private val scope: CoroutineScope, private val load: suspend (
     private var retryNextPage = false
 
     /** Reloads from page 1 (an invalidation); the old photos stay up until it lands. */
-    fun refresh() {
+    fun refresh(cachedPage: (suspend () -> PhotoPage?)? = null) {
         retryNextPage = false
         job?.cancel()
         isFetching = true
         isError = false
         job = scope.launch {
             try {
+                if (photos.isEmpty()) cachedPage?.invoke()?.let(::replaceWith)
                 replaceWith(load(1, null))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -221,13 +222,14 @@ fun rememberPagedPhotos(
     invalidatedBy: Set<String>,
     // Hold photos that arrive at the top for a "New photos" button (see PagedPhotos.newPhotos)
     holdNew: Boolean = false,
+    cachedPage: (suspend () -> PhotoPage?)? = null,
     load: suspend (page: Int, cursor: String?) -> PhotoPage,
 ): PagedPhotos {
     val scope = rememberCoroutineScope()
     val paged = remember(*keys) { PagedPhotos(scope, load).also { it.holdNew = holdNew } }
     DisposableEffect(paged) { onDispose { paged.cancel() } }
     LaunchedEffect(paged) {
-        paged.refresh()
+        paged.refresh(cachedPage)
         PhotoEvents.invalidations.collect { if (it.any(invalidatedBy::contains)) paged.sync() }
     }
     return paged

@@ -55,6 +55,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.bigshelf.app.state.HomeCache
+import com.bigshelf.app.ui.screens.explore.rememberGalleryCollections
 import com.bigshelf.app.state.SelectionStore
 import com.bigshelf.app.state.rememberPagedPhotos
 import com.bigshelf.app.state.rememberQuery
@@ -273,12 +275,22 @@ private fun AppNavHost(nav: NavHostController, path: String, onTopLevel: (String
     // The saved Home scroll position needs the same pages and burst grouping when Back recomposes it.
     val homeFeedView = rememberSaveable { mutableStateOf(false) }
     val stackHome = !homeFeedView.value
-    val homeFeed = rememberPagedPhotos("home", stackHome, invalidatedBy = setOf("photos"), holdNew = true) { page, cursor ->
-        api.photos(page, cursor = cursor, people = true, sort = "uploaded", stack = stackHome.takeIf { it })
+    val userId = AuthStore.user?.id
+    val cache = remember(userId, stackHome) { userId?.let { HomeCache(it, stackHome) } }
+    val homeFeed = rememberPagedPhotos(
+        "home", userId, stackHome, invalidatedBy = setOf("photos"), holdNew = true,
+        cachedPage = { cache?.read() },
+    ) { page, cursor ->
+        val result = api.photos(page, cursor = cursor, people = true, sort = "uploaded", stack = stackHome.takeIf { it })
+        if (page == 1) cache?.save(result)
+        result
     }
     val homeBursts = rememberHomeBursts(active = path == Routes.HOME && homeFeedView.value)
-    // Keep People tab data above the destinations, which leave composition when switching tabs.
-    val people = rememberQuery("people", invalidatedBy = setOf("people"), active = path == Routes.PEOPLE) { api.people() }
+    val collections = rememberGalleryCollections(
+        searching = path == Routes.SEARCH,
+        homeReady = homeFeed.total != null || homeFeed.isError || path == Routes.ALBUMS || path == Routes.PLACES,
+    )
+    val people = collections.people
     val faces = rememberQuery("faces", invalidatedBy = setOf("faces"), active = path == Routes.FACES) { api.faces() }
     val untagged = rememberQuery("untagged", invalidatedBy = setOf("people"), active = path == Routes.UNTAGGED) { api.untaggedPhotos() }
     val peopleTab: (PeopleTab) -> Unit = { tab ->
@@ -301,6 +313,8 @@ private fun AppNavHost(nav: NavHostController, path: String, onTopLevel: (String
         composable(Routes.HOME) {
             HomeScreen(
                 feed = homeFeed,
+                events = collections.events.data?.items.orEmpty(),
+                onNavigate = { nav.navigate(it) },
                 burstOf = homeBursts.data.orEmpty(),
                 feedView = homeFeedView.value,
                 onFeedViewChange = { homeFeedView.value = it },
@@ -309,7 +323,7 @@ private fun AppNavHost(nav: NavHostController, path: String, onTopLevel: (String
         }
         profilePage(Routes.MEME_SEARCH, onBack) { MemeSearchScreen(openPhoto, onBack) }
         composable(Routes.LIBRARY) { LibraryScreen(onNavigate = { nav.navigate(it) }) }
-        searchGraph(nav, onBack = onBack, openPhoto = openPhoto)
+        searchGraph(nav, collections, onBack = onBack, openPhoto = openPhoto)
         composable(Routes.PEOPLE) { PeopleScreen(people, onPerson = { nav.navigate(Routes.person(it)) }, onTab = peopleTab) }
         composable(Routes.FACES) { FacesScreen(faces, onFace = { nav.navigate(Routes.face(it)) }, onTab = peopleTab, onOpenPhoto = openPhoto) }
         composable(Routes.UNTAGGED) { UntaggedScreen(untagged, onOpenPhoto = openPhoto, onTab = peopleTab) }

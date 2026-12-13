@@ -42,12 +42,15 @@ import com.bigshelf.app.BigShelfApp
 import com.bigshelf.app.BuildConfig
 import com.bigshelf.app.data.PhotoFilter
 import com.bigshelf.app.data.PhotoLocation
+import com.bigshelf.app.data.NamedPlace
 import com.bigshelf.app.data.PlaceNames
 import com.bigshelf.app.state.rememberQuery
 import com.bigshelf.app.ui.Routes
 import com.bigshelf.app.ui.components.BsIconButton
 import com.bigshelf.app.ui.components.EmptyState
-import com.bigshelf.app.ui.components.LoadingText
+import com.bigshelf.app.ui.photos.GalleryPlaceholder
+import com.bigshelf.app.state.QueryState
+import com.bigshelf.app.ui.components.LoadError
 import com.bigshelf.app.ui.components.PageHeader
 import com.bigshelf.app.ui.components.bsClickable
 import com.bigshelf.app.ui.photos.photoCount
@@ -81,9 +84,7 @@ fun rememberPlaceName(lat: Double?, lon: Double?): String? {
 
 /** Every place, busiest first; the header opens the map. */
 @Composable
-fun PlacesScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
-    val context = LocalContext.current
-    val places = rememberQuery("places", invalidatedBy = setOf("photos")) { PlaceNames.places(context) }
+fun PlacesScreen(places: QueryState<List<NamedPlace>>, onBack: () -> Unit, onNavigate: (String) -> Unit) {
     val list = places.data.orEmpty()
     Column(Modifier.fillMaxSize()) {
         PageHeader(
@@ -94,7 +95,8 @@ fun PlacesScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
             BsIconButton(BsIcons.MapTrifold, "Map", onClick = { onNavigate(Routes.map()) }, tint = BsColors.Foreground)
         }
         when {
-            places.isLoading && places.data == null -> LoadingText(text = "Finding places…")
+            places.isLoading && places.data == null -> GalleryPlaceholder()
+            places.isError && places.data == null -> LoadError(places::refetch, what = "places")
             list.isEmpty() -> EmptyState("No places yet")
             else -> LazyVerticalGrid(
                 columns = GridCells.Adaptive(150.dp),

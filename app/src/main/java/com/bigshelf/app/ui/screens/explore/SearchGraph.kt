@@ -15,14 +15,14 @@ private fun optional(name: String) = navArgument(name) {
 }
 
 /** The Search tab's pages: albums, places and the map, events, colours, bursts, smart filters. */
-fun NavGraphBuilder.searchGraph(nav: NavHostController, onBack: () -> Unit, openPhoto: (String) -> Unit) {
+internal fun NavGraphBuilder.searchGraph(nav: NavHostController, collections: GalleryCollections, onBack: () -> Unit, openPhoto: (String) -> Unit) {
     val go: (String) -> Unit = { nav.navigate(it) }
-    composable(Routes.SEARCH) { SearchScreen(onNavigate = go, onOpenPhoto = openPhoto) }
-    composable(Routes.ALBUMS) { AlbumsScreen(onBack = onBack, onNavigate = go) }
+    composable(Routes.SEARCH) { SearchScreen(collections, onNavigate = go, onOpenPhoto = openPhoto) }
+    composable(Routes.ALBUMS) { AlbumsScreen(collections.albums, onBack = onBack, onNavigate = go) }
     composable(Routes.ALBUM, arguments = listOf(navArgument("albumId") { type = NavType.StringType })) {
         AlbumScreen(it.arguments?.getString("albumId").orEmpty(), onBack = onBack, onNavigate = go, onOpenPhoto = openPhoto)
     }
-    composable(Routes.PLACES) { PlacesScreen(onBack = onBack, onNavigate = go) }
+    composable(Routes.PLACES) { PlacesScreen(collections.places, onBack = onBack, onNavigate = go) }
     composable(Routes.MAP, arguments = listOf(optional("lat"), optional("lon"))) {
         MapScreen(
             lat = it.arguments?.getString("lat")?.toDoubleOrNull(),
@@ -31,7 +31,7 @@ fun NavGraphBuilder.searchGraph(nav: NavHostController, onBack: () -> Unit, open
             onNavigate = go,
         )
     }
-    composable(Routes.EVENTS) { EventsScreen(onBack = onBack, onNavigate = go) }
+    composable(Routes.EVENTS) { EventsScreen(collections.events.data, onBack = onBack, onNavigate = go) }
     composable(Routes.COLOR, arguments = listOf(navArgument("color") { type = NavType.StringType })) {
         ColorScreen(it.arguments?.getString("color").orEmpty(), onBack = onBack, onOpenPhoto = openPhoto)
     }

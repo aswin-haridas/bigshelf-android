@@ -21,7 +21,9 @@ import com.bigshelf.app.ui.auth.AuthLayout
 import com.bigshelf.app.ui.auth.LoginScreen
 import com.bigshelf.app.ui.auth.RegisterScreen
 import com.bigshelf.app.ui.components.BsButton
-import com.bigshelf.app.ui.components.LoadingText
+import androidx.compose.foundation.layout.Column
+import com.bigshelf.app.ui.components.PageHeader
+import com.bigshelf.app.ui.photos.GalleryPlaceholder
 import com.bigshelf.app.ui.components.Toaster
 import com.bigshelf.app.ui.shell.AppShell
 import com.bigshelf.app.ui.theme.BsColors
@@ -44,7 +46,10 @@ fun BigShelfRoot(onReady: () -> Unit) {
 
     Box(Modifier.fillMaxSize().background(BsColors.Background)) {
         when {
-            !checked -> LoadingText(Modifier.align(Alignment.Center))
+            !checked -> Column {
+                PageHeader("Photos")
+                GalleryPlaceholder()
+            }
             AuthStore.status == AuthStore.Status.RestoreFailed -> AuthLayout {
                 Text("Couldn’t connect to BigShelf.", style = BsText.Sm, color = BsColors.Foreground)
                 BsButton(onClick = { checked = false }) { Text("Retry") }

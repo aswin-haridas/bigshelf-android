@@ -40,7 +40,7 @@ import com.bigshelf.app.ui.components.BsIcon
 import com.bigshelf.app.ui.components.BsIconButton
 import com.bigshelf.app.ui.components.ButtonVariant
 import com.bigshelf.app.ui.components.EmptyState
-import com.bigshelf.app.ui.components.LoadingText
+import com.bigshelf.app.ui.components.ToolPlaceholder
 import com.bigshelf.app.ui.components.toast
 import com.bigshelf.app.ui.theme.BsColors
 import com.bigshelf.app.ui.theme.BsIcons
@@ -245,7 +245,7 @@ fun OrganizeScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
         }
 
         when {
-            review.loading -> LoadingText(text = "Loading a question…")
+            review.loading -> ToolPlaceholder()
             prompt == null -> Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

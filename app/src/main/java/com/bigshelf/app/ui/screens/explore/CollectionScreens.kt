@@ -50,7 +50,9 @@ import com.bigshelf.app.ui.components.BsIconButton
 import com.bigshelf.app.ui.components.ButtonVariant
 import com.bigshelf.app.ui.components.ConfirmModal
 import com.bigshelf.app.ui.components.EmptyState
-import com.bigshelf.app.ui.components.LoadingText
+import com.bigshelf.app.ui.components.LoadError
+import com.bigshelf.app.ui.photos.GalleryPlaceholder
+import com.bigshelf.app.data.EventList
 import com.bigshelf.app.ui.components.PageHeader
 import com.bigshelf.app.ui.components.bsClickable
 import com.bigshelf.app.ui.components.toast
@@ -91,18 +93,20 @@ fun EventCard(event: LibraryEvent, onNavigate: (String) -> Unit, modifier: Modif
  * album (skipping ones already saved under the same title).
  */
 @Composable
-fun EventsScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
+fun EventsScreen(preview: EventList?, onBack: () -> Unit, onNavigate: (String) -> Unit) {
     val api = BigShelfApp.api
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var items by remember { mutableStateOf<List<LibraryEvent>>(emptyList()) }
-    var total by remember { mutableStateOf<Int?>(null) }
+    var items by remember { mutableStateOf(preview?.items.orEmpty()) }
+    var total by remember { mutableStateOf(preview?.total) }
     var loading by remember { mutableStateOf(false) }
     var confirmSave by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
 
+    var failed by remember { mutableStateOf(false) }
     fun load(reset: Boolean) {
         if (loading) return
+        failed = false
         loading = true
         scope.launch {
             try {
@@ -110,7 +114,8 @@ fun EventsScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
                 items = if (reset) page.items else items + page.items
                 total = page.total
             } catch (_: Exception) {
-                if (reset) toast.error("Failed to load events")
+                failed = true
+                if (items.isNotEmpty()) toast.error("Failed to load events")
             } finally {
                 loading = false
             }
@@ -164,7 +169,8 @@ fun EventsScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
             }
         }
         when {
-            items.isEmpty() && (loading || total == null) -> LoadingText(text = "Grouping your photos…")
+            items.isEmpty() && failed -> LoadError({ load(true) }, what = "events")
+            items.isEmpty() && (loading || total == null) -> GalleryPlaceholder()
             items.isEmpty() -> EmptyState("No events yet")
             else -> LazyVerticalGrid(
                 columns = GridCells.Adaptive(150.dp),
@@ -303,8 +309,10 @@ fun BurstsScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
     var loading by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf<String?>(null) }
 
+    var failed by remember { mutableStateOf(false) }
     fun load(reset: Boolean) {
         if (loading) return
+        failed = false
         loading = true
         scope.launch {
             try {
@@ -312,7 +320,8 @@ fun BurstsScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
                 groups = if (reset) page.groups else groups + page.groups.filter { g -> groups.none { it.id == g.id } }
                 total = page.total
             } catch (_: Exception) {
-                if (reset) toast.error("Failed to load bursts")
+                failed = true
+                if (groups.isNotEmpty()) toast.error("Failed to load bursts")
             } finally {
                 loading = false
             }
@@ -352,7 +361,8 @@ fun BurstsScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
             leading = { BsIconButton(BsIcons.ArrowLeft, "Back", onClick = onBack, tint = BsColors.Foreground) },
         )
         when {
-            groups.isEmpty() && (loading || total == null) -> LoadingText(text = "Scoring similar shots…")
+            groups.isEmpty() && failed -> LoadError({ load(true) }, what = "bursts")
+            groups.isEmpty() && (loading || total == null) -> GalleryPlaceholder()
             groups.isEmpty() -> EmptyState("No bursts")
             else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp + LocalBottomBarInset.current), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 itemsIndexed(groups, key = { _, g -> g.id }) { i, burst ->

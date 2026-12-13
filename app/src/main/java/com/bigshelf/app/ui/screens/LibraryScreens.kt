@@ -41,7 +41,7 @@ import com.bigshelf.app.ui.components.BsIconButton
 import com.bigshelf.app.ui.components.ButtonVariant
 import com.bigshelf.app.ui.components.ConfirmModal
 import com.bigshelf.app.ui.components.EmptyState
-import com.bigshelf.app.ui.components.LoadingText
+import com.bigshelf.app.ui.photos.GalleryPlaceholder
 import com.bigshelf.app.ui.components.PageHeader
 import com.bigshelf.app.ui.components.Spinner
 import com.bigshelf.app.ui.components.bsClickable
@@ -163,7 +163,7 @@ fun ArchiveScreen(onFolder: (String) -> Unit, onBack: () -> Unit) {
             }
         }
         when {
-            folders.isLoading -> LoadingText()
+            folders.isLoading -> GalleryPlaceholder()
             list.isEmpty() -> EmptyState("Archive is empty")
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(2),

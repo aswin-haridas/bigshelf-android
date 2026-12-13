@@ -56,7 +56,6 @@ import com.bigshelf.app.ui.components.BsButton
 import com.bigshelf.app.ui.components.BsIcon
 import com.bigshelf.app.ui.components.BsIconButton
 import com.bigshelf.app.ui.components.EmptyState
-import com.bigshelf.app.ui.components.LoadingText
 import com.bigshelf.app.ui.components.LoadError
 import com.bigshelf.app.ui.components.Spinner
 import com.bigshelf.app.ui.components.bsClickable
@@ -69,7 +68,17 @@ import com.bigshelf.app.ui.theme.BsIcons
 import com.bigshelf.app.ui.theme.BsShapes
 import com.bigshelf.app.ui.theme.BsText
 import com.bigshelf.app.ui.theme.BsWeight
-import com.bigshelf.app.ui.theme.Script
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import com.bigshelf.app.data.LibraryEvent
+import com.bigshelf.app.data.PhotoFilter
+import com.bigshelf.app.ui.Routes
+import com.bigshelf.app.ui.screens.explore.eventTitle
+import com.bigshelf.app.ui.screens.explore.dateRange
+import com.bigshelf.app.ui.screens.explore.rememberPlaceName
+import com.bigshelf.app.ui.photos.GalleryPlaceholder
 import kotlinx.coroutines.launch
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -133,6 +142,8 @@ private fun Modifier.pinchToggle(onPinch: (Boolean) -> Unit) = pointerInput(Unit
 @Composable
 internal fun HomeScreen(
     feed: PagedPhotos,
+    events: List<LibraryEvent>,
+    onNavigate: (String) -> Unit,
     burstOf: Map<String, String>,
     feedView: Boolean,
     onFeedViewChange: (Boolean) -> Unit,
@@ -151,64 +162,104 @@ internal fun HomeScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        Box(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
-            contentAlignment = Alignment.Center,
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("bigshelf", style = BsText.Xl2.copy(fontFamily = Script), color = BsColors.Muted)
-            Box(Modifier.align(Alignment.CenterEnd)) {
-                BsIconButton(BsIcons.Plus, "Upload", onClick = upload)
+            Text("Photos", Modifier.weight(1f), style = BsText.Xl2.copy(fontWeight = BsWeight.Semibold))
+            BsIconButton(
+                if (feedView) BsIcons.GridFour else BsIcons.SquareSplitVertical,
+                if (feedView) "Show grid" else "Show feed",
+                onClick = { onFeedViewChange(!feedView) },
+            )
+            BsIconButton(BsIcons.Plus, "Upload", onClick = upload)
+        }
+        // Hoisted so the "New photos" button can scroll them to the top
+        val gridState = rememberLazyGridState()
+        val listState = rememberLazyListState()
+        val scope = rememberCoroutineScope()
+        val atTop by remember(feedView) {
+            derivedStateOf {
+                if (feedView) listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                else gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
             }
         }
-            // Hoisted so the "New photos" button can scroll them to the top
-            val gridState = rememberLazyGridState()
-            val listState = rememberLazyListState()
-            val scope = rememberCoroutineScope()
-            val atTop by remember(feedView) {
-                derivedStateOf {
-                    if (feedView) listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
-                    else gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
+        val newCount = filter(feed.newPhotos).size
+        val hasNew = newCount > 0 || feed.newNeedsReload
+        val jumpToNew: suspend () -> Unit = {
+            feed.showNew()
+            // Lists keep their place by key, so without this the new photos land just above view
+            if (feedView) listState.scrollToItem(0) else gridState.scrollToItem(0)
+        }
+        // Nobody is reading below the top: show new photos straight away
+        LaunchedEffect(hasNew, atTop) { if (hasNew && atTop) jumpToNew() }
+        // Pinch out on All photos opens the Feed; pinch in goes back
+        Box(Modifier.fillMaxSize().pinchToggle(onFeedViewChange)) {
+            if (feedView) {
+                PhotoFeed(feed, showAi, burstOf, onOpenPhoto, listState, uploadHeader)
+            } else {
+                val photos = remember(feed.photos, showAi) { filter(feed.photos) }
+                ImagesGrid(
+                    photos = photos,
+                    onOpen = { onOpenPhoto(it.id) },
+                    fetchNextPage = feed::fetchNextPage,
+                    hasNextPage = feed.hasNextPage,
+                    isFetchingNextPage = feed.isFetching,
+                    isError = feed.isError,
+                    onRetry = feed::retry,
+                    header = {
+                        uploadHeader?.invoke()
+                        val moments = events.filter { it.cover?.thumbnailUrl != null && (showAi || !it.cover.isAiImage) }
+                        if (moments.isNotEmpty()) Moments(moments, onNavigate)
+                    },
+                    showEmptyState = previews.isEmpty(),
+                    state = gridState,
+                )
+            }
+            if ((hasNew || previews.isNotEmpty()) && !atTop) {
+                NewPhotosButton(
+                    when {
+                        previews.isNotEmpty() -> "New uploads"
+                        feed.newNeedsReload -> "New photos"
+                        else -> "$newCount new ${if (newCount == 1) "photo" else "photos"}"
+                    },
+                    Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
+                ) { scope.launch { jumpToNew() } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Moments(events: List<LibraryEvent>, onNavigate: (String) -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(events, key = { it.id }) { event ->
+            val place = rememberPlaceName(event.latitude, event.longitude)
+            val title = eventTitle(event, place)
+            Box(
+                Modifier.width(208.dp).height(150.dp).clip(BsShapes.Xl).background(BsColors.Surface)
+                    .bsClickable {
+                        onNavigate(Routes.filtered(title, PhotoFilter(takenFrom = event.start, takenTo = event.end)))
+                    },
+            ) {
+                AsyncImage(
+                    BigShelfApp.api.mediaUrl(event.cover?.thumbnailUrl), null,
+                    Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                )
+                Column(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(0.15f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.86f)),
+                    ).padding(14.dp),
+                    verticalArrangement = Arrangement.Bottom,
+                ) {
+                    Text(title, style = BsText.Base.copy(fontWeight = BsWeight.Semibold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(dateRange(event.start, event.end), style = BsText.Xs2, color = BsColors.MutedSoft)
                 }
             }
-            val newCount = filter(feed.newPhotos).size
-            val hasNew = newCount > 0 || feed.newNeedsReload
-            val jumpToNew: suspend () -> Unit = {
-                feed.showNew()
-                // Lists keep their place by key, so without this the new photos land just above view
-                if (feedView) listState.scrollToItem(0) else gridState.scrollToItem(0)
-            }
-            // Nobody is reading below the top: show new photos straight away
-            LaunchedEffect(hasNew, atTop) { if (hasNew && atTop) jumpToNew() }
-            // Pinch out on All photos opens the Feed; pinch in goes back
-            Box(Modifier.fillMaxSize().pinchToggle(onFeedViewChange)) {
-                if (feedView) {
-                    PhotoFeed(feed, showAi, burstOf, onOpenPhoto, listState, uploadHeader)
-                } else {
-                    val photos = remember(feed.photos, showAi) { filter(feed.photos) }
-                    ImagesGrid(
-                        photos = photos,
-                        onOpen = { onOpenPhoto(it.id) },
-                        fetchNextPage = feed::fetchNextPage,
-                        hasNextPage = feed.hasNextPage,
-                        isFetchingNextPage = feed.isFetching,
-                        isError = feed.isError,
-                        onRetry = feed::retry,
-                        header = uploadHeader,
-                        showEmptyState = previews.isEmpty(),
-                        state = gridState,
-                    )
-                }
-                if ((hasNew || previews.isNotEmpty()) && !atTop) {
-                    NewPhotosButton(
-                        when {
-                            previews.isNotEmpty() -> "New uploads"
-                            feed.newNeedsReload -> "New photos"
-                            else -> "$newCount new ${if (newCount == 1) "photo" else "photos"}"
-                        },
-                        Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
-                    ) { scope.launch { jumpToNew() } }
-                }
-            }
+        }
     }
 }
 
@@ -247,7 +298,7 @@ private fun PhotoFeed(
             .collect { if (!feed.isError && it >= posts.size - 3) feed.fetchNextPage() }
     }
     when {
-        uploadHeader == null && posts.isEmpty() && feed.isFetching -> LoadingText()
+        uploadHeader == null && posts.isEmpty() && feed.isFetching -> GalleryPlaceholder()
         uploadHeader == null && posts.isEmpty() && feed.isError -> LoadError(feed::retry)
         uploadHeader == null && posts.isEmpty() -> EmptyState("No photos yet", description = "Tap Upload to add photos")
         else -> LazyColumn(
@@ -265,7 +316,7 @@ private fun PhotoFeed(
                 }
             }
             if (feed.isError) item { LoadError(feed::retry) }
-            else if (feed.isFetching) item { Text("Loading…", Modifier.padding(16.dp), style = BsText.Sm, color = BsColors.Muted) }
+
         }
     }
 }
