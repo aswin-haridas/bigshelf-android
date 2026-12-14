@@ -68,12 +68,16 @@ fun ImageCard(
 ) {
     val processing = photo.isProcessing
     val name = photo.title ?: photo.filename
-    val description = when {
-        photo.isVideo -> "$name, video"
-        (photo.stackSize ?: 1) > 1 -> "$name, stack of ${photo.stackSize}"
-        photo.isAiImage -> "$name, AI image"
-        else -> name
-    }
+    val description = listOfNotNull(
+        name,
+        when {
+            photo.isVideo -> "video"
+            (photo.stackSize ?: 1) > 1 -> "stack of ${photo.stackSize}"
+            photo.isAiImage -> "AI image"
+            else -> null
+        },
+        if (photo.isLocal) "not backed up" else null,
+    ).joinToString(", ")
     Box(
         modifier
             .then(if (aspectRatio != null) Modifier.fillMaxWidth().aspectRatio(aspectRatio) else Modifier)
@@ -153,6 +157,18 @@ fun ImageCard(
             }
         }
 
+        if (photo.isLocal) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .clip(BsShapes.Full)
+                    .background(BsColors.Background.copy(alpha = 0.6f))
+                    .padding(5.dp),
+            ) {
+                BsIcon(BsIcons.CloudSlash, size = 14.dp, tint = BsColors.Foreground)
+            }
+        }
         if (processing) {
             Spinner(Modifier.align(Alignment.BottomEnd).padding(6.dp), size = 16.dp, tint = BsColors.Info)
         }

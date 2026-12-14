@@ -79,6 +79,7 @@ object AuthStore {
         error = null
         SelectionStore.clear()
         UploadStore.clear()
+        DeviceMedia.clear()
     }
 
     fun clearError() {

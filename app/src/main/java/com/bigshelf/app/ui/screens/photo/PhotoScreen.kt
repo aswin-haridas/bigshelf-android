@@ -103,7 +103,9 @@ import com.bigshelf.app.data.Downloads
 import com.bigshelf.app.data.Photo
 import com.bigshelf.app.data.AI_MODEL_SOURCE
 import com.bigshelf.app.data.USER_MARKED_AI
+import com.bigshelf.app.state.DeviceMedia
 import com.bigshelf.app.state.PhotoEvents
+import com.bigshelf.app.state.UploadStore
 import com.bigshelf.app.state.ViewerList
 import com.bigshelf.app.ui.components.BsIcon
 import com.bigshelf.app.ui.components.ConfirmModal
@@ -153,9 +155,10 @@ fun PhotoScreen(
     onOpenPhoto: (String) -> Unit,
     onDeleted: () -> Unit,
 ) {
-    // The grid's list if it contains this photo, else just this one
+    // The grid's list if it contains this photo, else this item from device media or a stub
     val list = remember(photoId) {
-        ViewerList.photos.takeIf { l -> l.any { it.id == photoId } } ?: listOf(Photo(id = photoId))
+        ViewerList.photos.takeIf { l -> l.any { it.id == photoId } }
+            ?: listOf(DeviceMedia.find(photoId) ?: Photo(id = photoId))
     }
     val pager = rememberPagerState(initialPage = list.indexOfFirst { it.id == photoId }.coerceAtLeast(0)) { list.size }
     var showInfo by rememberSaveable { mutableStateOf(false) }
@@ -206,7 +209,7 @@ fun PhotoScreen(
             // Rotate, crop and split re-encode the image, so the options are images-only
             TopBar(
                 current, onBack,
-                options = if (current == null || current.isVideo) null else { open, close ->
+                options = if (current == null || current.isVideo || current.isLocal) null else { open, close ->
                     PhotoOptionsMenu(
                         current, open, close,
                         onChanged = { details[it.id] = it },
@@ -374,8 +377,12 @@ private fun PhotoPage(
     var notFound by remember { mutableStateOf(false) }
     var refresh by remember { mutableStateOf(0) }
 
-    // Detail record; polled while the pipeline is still working on it (web usePhoto)
+    // Detail record; local device items need no server fetch, while cloud items poll during processing
     LaunchedEffect(gridPhoto.id, refresh) {
+        if (gridPhoto.isLocal) {
+            onLoaded(gridPhoto)
+            return@LaunchedEffect
+        }
         while (true) {
             try {
                 val photo = api.photo(gridPhoto.id)
@@ -556,33 +563,48 @@ private fun ActionBar(
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         val cell = Modifier.weight(1f)
-        Action(
-            BsIcons.Heart,
-            if (image.isFavorite) "Remove from favourites" else "Add to favourites",
-            onClick = {
-                act("favorite", "Failed to update favourite") {
-                    onChanged(api.setFavorite(image.id, !image.isFavorite))
-                    PhotoEvents.invalidate("photos")
-                }
-            },
-            modifier = cell,
-            loading = busy == "favorite",
-            tint = if (image.isFavorite) BsColors.Favorite else BsColors.Foreground,
-        )
-        Action(BsIcons.Info, "Info", onClick = onInfo, modifier = cell)
-        Action(
-            BsIcons.DownloadSimple,
-            "Download",
-            onClick = {
-                act("download", "Failed to download") {
-                    Downloads.save(context, listOf(image))
-                    toast.success("Downloading ${image.filename}")
-                }
-            },
-            modifier = cell,
-            loading = busy == "download",
-        )
-        Action(BsIcons.Trash, "Delete", onClick = { confirmDelete = true }, modifier = cell, loading = busy == "delete", tint = BsColors.Danger)
+        if (image.isLocal) {
+            Action(
+                BsIcons.CloudArrowUp,
+                "Back up",
+                onClick = {
+                    image.url?.let(Uri::parse)?.let { uri ->
+                        UploadStore.start(listOf(uri))
+                        toast.info("Backing up ${image.filename}")
+                    }
+                },
+                modifier = cell,
+            )
+            Action(BsIcons.Info, "Info", onClick = onInfo, modifier = cell)
+        } else {
+            Action(
+                BsIcons.Heart,
+                if (image.isFavorite) "Remove from favourites" else "Add to favourites",
+                onClick = {
+                    act("favorite", "Failed to update favourite") {
+                        onChanged(api.setFavorite(image.id, !image.isFavorite))
+                        PhotoEvents.invalidate("photos")
+                    }
+                },
+                modifier = cell,
+                loading = busy == "favorite",
+                tint = if (image.isFavorite) BsColors.Favorite else BsColors.Foreground,
+            )
+            Action(BsIcons.Info, "Info", onClick = onInfo, modifier = cell)
+            Action(
+                BsIcons.DownloadSimple,
+                "Download",
+                onClick = {
+                    act("download", "Failed to download") {
+                        Downloads.save(context, listOf(image))
+                        toast.success("Downloading ${image.filename}")
+                    }
+                },
+                modifier = cell,
+                loading = busy == "download",
+            )
+            Action(BsIcons.Trash, "Delete", onClick = { confirmDelete = true }, modifier = cell, loading = busy == "delete", tint = BsColors.Danger)
+        }
     }
 
     if (confirmDelete) {
@@ -713,18 +735,18 @@ private fun InfoSheet(
             image.aiScore?.let { score ->
                 InfoField("AI likelihood") { Text("${Math.round(score * 100)}%", style = BsText.Sm, color = BsColors.MutedSoft) }
             }
-            if (image.width != null && image.height != null) {
-                val megapixels = image.width * image.height / 1_000_000.0
+            if ((image.width ?: 0) > 0 && (image.height ?: 0) > 0) {
+                val w = image.width!!
+                val h = image.height!!
+                val megapixels = w * h / 1_000_000.0
                 InfoField("Dimensions") {
                     Text(
-                        "${image.width} × ${image.height}" + if (megapixels >= 0.1) String.format(Locale.US, " · %.1f MP", megapixels) else "",
+                        "$w × $h" + if (megapixels >= 0.1) String.format(Locale.US, " · %.1f MP", megapixels) else "",
                         style = BsText.Sm,
                         color = BsColors.MutedSoft,
                     )
                 }
-                if (image.width > 0 && image.height > 0) {
-                    InfoField("Aspect ratio") { Text(aspectRatio(image.width, image.height), style = BsText.Sm, color = BsColors.MutedSoft) }
-                }
+                InfoField("Aspect ratio") { Text(aspectRatio(w, h), style = BsText.Sm, color = BsColors.MutedSoft) }
             }
             InfoField("File") {
                 Text(image.filename, style = BsText.Sm, color = BsColors.MutedSoft)
@@ -746,42 +768,46 @@ private fun InfoSheet(
                     onMap(image.latitude, image.longitude)
                 })
             }
-            // Faces only exist for images; a video would sit at "Detecting…" forever
-            if (!image.isVideo) {
-                val faces = image.faces.orEmpty().withIndex().filterNot { it.value.isIgnored }
-                // A person can be tagged on the photo itself when no face of them was found
-                // (back turned, face covered); offered once detection has run and found none
-                val canTagPhoto = image.faceCount != null && faces.isEmpty()
-                InfoField("Faces") {
-                    Text(
-                        if (image.faceCount == null) "Detecting…" else "${faces.size} detected",
-                        style = BsText.Sm,
-                        color = BsColors.MutedSoft,
-                    )
-                    val tiles = faces.map { (i, face) ->
-                        Triple(i, face.thumbnailUrl ?: face.faceId?.let { "/api/v1/faces/$it/thumbnail" }, face.personName ?: face.suggestedName?.let { "$it?" } ?: "Add name")
-                    } + if (image.photoPerson != null || canTagPhoto) {
-                        // The whole photo stands in for the face
-                        listOf(Triple(WHOLE_PHOTO_FACE_INDEX, image.thumbnailUrl, image.photoPerson?.personName ?: "Tag person"))
-                    } else {
-                        emptyList()
-                    }
-                    if (tiles.isNotEmpty()) {
-                        // Any face opens the tag modal: name it, change or remove its tag, or forget it
-                        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            tiles.chunked(4).forEach { row ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    row.forEach { (index, src, name) ->
-                                        FaceTile(imageSrc = src, name = name, subtitle = null, onClick = { tagging = index }, modifier = Modifier.weight(1f))
+            if (image.isLocal) {
+                InfoField("Status") { Text("On this device · Not backed up", style = BsText.Sm, color = BsColors.MutedSoft) }
+            } else {
+                // Faces only exist for images; a video would sit at "Detecting…" forever
+                if (!image.isVideo) {
+                    val faces = image.faces.orEmpty().withIndex().filterNot { it.value.isIgnored }
+                    // A person can be tagged on the photo itself when no face of them was found
+                    // (back turned, face covered); offered once detection has run and found none
+                    val canTagPhoto = image.faceCount != null && faces.isEmpty()
+                    InfoField("Faces") {
+                        Text(
+                            if (image.faceCount == null) "Detecting…" else "${faces.size} detected",
+                            style = BsText.Sm,
+                            color = BsColors.MutedSoft,
+                        )
+                        val tiles = faces.map { (i, face) ->
+                            Triple(i, face.thumbnailUrl ?: face.faceId?.let { "/api/v1/faces/$it/thumbnail" }, face.personName ?: face.suggestedName?.let { "$it?" } ?: "Add name")
+                        } + if (image.photoPerson != null || canTagPhoto) {
+                            // The whole photo stands in for the face
+                            listOf(Triple(WHOLE_PHOTO_FACE_INDEX, image.thumbnailUrl, image.photoPerson?.personName ?: "Tag person"))
+                        } else {
+                            emptyList()
+                        }
+                        if (tiles.isNotEmpty()) {
+                            // Any face opens the tag modal: name it, change or remove its tag, or forget it
+                            Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                tiles.chunked(4).forEach { row ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        row.forEach { (index, src, name) ->
+                                            FaceTile(imageSrc = src, name = name, subtitle = null, onClick = { tagging = index }, modifier = Modifier.weight(1f))
+                                        }
+                                        repeat(4 - row.size) { Box(Modifier.weight(1f)) }
                                     }
-                                    repeat(4 - row.size) { Box(Modifier.weight(1f)) }
                                 }
                             }
                         }
                     }
                 }
+                SimilarPhotos(image.id, onOpenPhoto)
             }
-            SimilarPhotos(image.id, onOpenPhoto)
             Box(Modifier.height(8.dp))
         }
     }

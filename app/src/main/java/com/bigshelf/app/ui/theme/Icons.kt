@@ -22,6 +22,7 @@ import com.adamglin.phosphoricons.regular.Check
 import com.adamglin.phosphoricons.regular.CheckCircle
 import com.adamglin.phosphoricons.regular.Clock
 import com.adamglin.phosphoricons.regular.CloudArrowUp
+import com.adamglin.phosphoricons.regular.CloudSlash
 import com.adamglin.phosphoricons.regular.Copy
 import com.adamglin.phosphoricons.regular.Crop
 import com.adamglin.phosphoricons.regular.DotsThreeVertical
@@ -117,6 +118,7 @@ object BsIcons {
     val ArrowUpRight: ImageVector get() = PhosphorIcons.Regular.ArrowUpRight
     val Clock: ImageVector get() = PhosphorIcons.Regular.Clock
     val CloudArrowUp: ImageVector get() = PhosphorIcons.Regular.CloudArrowUp
+    val CloudSlash: ImageVector get() = PhosphorIcons.Regular.CloudSlash
     val Pause: ImageVector get() = PhosphorIcons.Regular.Pause
     val SpeakerHigh: ImageVector get() = PhosphorIcons.Regular.SpeakerHigh
     val SpeakerSlash: ImageVector get() = PhosphorIcons.Regular.SpeakerSlash

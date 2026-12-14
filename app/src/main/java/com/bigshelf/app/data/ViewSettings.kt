@@ -63,4 +63,10 @@ class ViewSettings(context: Context) {
         private set
 
     fun updateAutosplit(value: Boolean) { autosplit = value }
+
+    // Ask once on Home to show unbacked-up device photos & videos.
+    var askedMediaPermission by pref(false)
+        private set
+
+    fun markMediaPermissionAsked() { askedMediaPermission = true }
 }

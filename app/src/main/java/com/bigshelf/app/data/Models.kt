@@ -94,6 +94,9 @@ data class Photo(
         get() = processingStatus?.values?.any { it == "pending" || it == "processing" }
             ?: (faceDetectionStatus == "pending" || faceDetectionStatus == "processing")
 
+    /** Local device media not yet backed up to BigShelf. */
+    val isLocal get() = id.startsWith("local:")
+
     /** Web `imageSrc`: full resolution for photos, poster frame for videos. */
     val imageSrc get() = if (isVideo) thumbnailUrl else url ?: thumbnailUrl
 }

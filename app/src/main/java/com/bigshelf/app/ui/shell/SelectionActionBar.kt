@@ -1,5 +1,6 @@
 package com.bigshelf.app.ui.shell
 
+import android.net.Uri
 import com.bigshelf.app.ui.photos.photoCountLabel
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -42,6 +43,7 @@ import com.bigshelf.app.BigShelfApp
 import com.bigshelf.app.data.Downloads
 import com.bigshelf.app.state.PhotoEvents
 import com.bigshelf.app.state.SelectionStore
+import com.bigshelf.app.state.UploadStore
 import com.bigshelf.app.ui.screens.explore.AlbumPickerModal
 import com.bigshelf.app.state.rememberQuery
 import com.bigshelf.app.ui.components.BsButton
@@ -97,6 +99,10 @@ fun SelectionActionBar(path: String, onPersonGone: () -> Unit, modifier: Modifie
     }
     val personId = Regex("""^people/([^/]+)$""").find(path)?.groupValues?.get(1)?.takeIf { it != "untagged" }
     val unselected = SelectionStore.visible.filterNot { SelectionStore.isSelected(it.id) }
+    val selectedPhotos = SelectionStore.photos.values.toList()
+    val localSelected = selectedPhotos.filter { it.isLocal }
+    val cloudSelected = selectedPhotos.filterNot { it.isLocal }
+    val cloudIds = cloudSelected.mapTo(HashSet()) { it.id }
 
     // Every action moves photos out of the view they're in, so all photo views refresh after
     // [undo] puts the photos back; it's offered on the success toast
@@ -107,8 +113,8 @@ fun SelectionActionBar(path: String, onPersonGone: () -> Unit, modifier: Modifie
         undo: (suspend (Set<String>) -> Unit)? = null,
         request: suspend (Set<String>) -> Unit,
     ) {
-        if (count == 0 || busy) return
-        val ids = SelectionStore.ids
+        if (cloudIds.isEmpty() || busy) return
+        val ids = cloudIds
         pending = name
         scope.launch {
             try {
@@ -141,7 +147,7 @@ fun SelectionActionBar(path: String, onPersonGone: () -> Unit, modifier: Modifie
     fun Actions(overflow: Boolean) {
         @Composable
         fun Action(name: String, icon: ImageVector, label: String, danger: Boolean = false, onClick: () -> Unit) {
-            val primary = name in setOf("album", "copy", "share", "download", "restore")
+            val primary = name in setOf("backup", "album", "copy", "share", "download", "restore")
             if (primary != overflow) {
                 val tint = if (danger) BsColors.Danger else BsColors.Foreground
                 BsButton(
@@ -156,6 +162,17 @@ fun SelectionActionBar(path: String, onPersonGone: () -> Unit, modifier: Modifie
                 }
             }
         }
+            if (localSelected.isNotEmpty()) {
+                Action("backup", BsIcons.CloudArrowUp, "Back up") {
+                    val uris = localSelected.mapNotNull { it.url?.let(Uri::parse) }
+                    if (uris.isNotEmpty()) {
+                        UploadStore.start(uris)
+                        toast.info("Backing up ${photoCountLabel(uris.size)}")
+                        SelectionStore.clear()
+                    }
+                }
+            }
+            if (cloudSelected.isNotEmpty()) {
             if (mode == "bin") {
                 Action("restore", BsIcons.ArrowCounterClockwise, "Restore") {
                     runBulk("restore", { "${photoCountLabel(it)} restored" }, "Failed to restore photos") { api.flagDeleted(it, false) }
@@ -188,7 +205,7 @@ fun SelectionActionBar(path: String, onPersonGone: () -> Unit, modifier: Modifie
                     }
                 }
                 Action("download", BsIcons.DownloadSimple, "Download") {
-                    val selected = SelectionStore.photos.values.toList()
+                    val selected = cloudSelected
                     pending = "download"
                     scope.launch {
                         try {
@@ -220,6 +237,7 @@ fun SelectionActionBar(path: String, onPersonGone: () -> Unit, modifier: Modifie
                         undo = { api.flagDeleted(it, false) },
                     ) { api.flagDeleted(it, true) }
                 }
+            }
             }
     }
 
@@ -253,9 +271,11 @@ fun SelectionActionBar(path: String, onPersonGone: () -> Unit, modifier: Modifie
         }
         FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             Actions(overflow = false)
-            BsButton(onClick = { more = true }, enabled = !busy, variant = ButtonVariant.Ghost) {
-                BsIcon(BsIcons.DotsThreeVertical, size = 20.dp)
-                Text("More")
+            if (cloudSelected.isNotEmpty()) {
+                BsButton(onClick = { more = true }, enabled = !busy, variant = ButtonVariant.Ghost) {
+                    BsIcon(BsIcons.DotsThreeVertical, size = 20.dp)
+                    Text("More")
+                }
             }
         }
     }
@@ -281,7 +301,8 @@ fun SelectionActionBar(path: String, onPersonGone: () -> Unit, modifier: Modifie
         val moving = kind == "move"
         // Copy adds to the picked album; Move also takes the photos out of this one
         suspend fun into(targetId: String, label: String) {
-            val ids = SelectionStore.ids
+            val ids = cloudIds
+            if (ids.isEmpty()) return
             api.addToAlbum(targetId, ids)
             if (moving && albumId != null) api.removeFromAlbum(albumId, ids)
             PhotoEvents.invalidate("albums")

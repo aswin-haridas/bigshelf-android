@@ -7,6 +7,9 @@ import com.bigshelf.app.data.PhotoPersonTag
 import com.bigshelf.app.state.PagedPhotos
 import com.bigshelf.app.state.QueryState
 import com.bigshelf.app.state.mergeFirstPage
+import com.bigshelf.app.state.mergeHomePhotos
+import com.bigshelf.app.state.photoInstant
+import java.time.Instant
 import com.bigshelf.app.ui.screens.tools.Verdict
 import com.bigshelf.app.ui.screens.tools.isQuickKeep
 import com.bigshelf.app.ui.screens.tools.leanOf
@@ -184,5 +187,35 @@ class FeedAndSwipeTest {
         feed.showNew(); yield()
         assertEquals(listOf("x", "y"), ids(feed.photos))
         assertFalse(feed.newNeedsReload)
+    }
+
+    @Test fun homeMergePlacesUnbackedDeviceMediaInChronologicalOrderAndGatesOlderPages() {
+        fun dated(id: String, takenAt: String) = Photo(id = id, takenAt = takenAt)
+        val cloud = listOf(
+            dated("c1", "2026-12-10T10:00:00Z"),
+            dated("c2", "2026-11-10T10:00:00Z"),
+        )
+        val local = listOf(
+            dated("local:i:external:1", "2026-12-12T10:00:00+05:30"),
+            dated("local:v:external:2", "2026-11-20T10:00:00Z"),
+            dated("local:i:external:3", "2025-05-01T10:00:00Z"),
+        )
+        assertTrue(local.all { it.isLocal })
+        assertFalse(cloud.first().isLocal)
+
+        val oldestCloud = cloud.mapNotNull { photoInstant(it.takenAt) }.minOrNull()
+        assertEquals(Instant.parse("2026-11-10T10:00:00Z"), oldestCloud)
+
+        // While more cloud pages exist, older device items wait so cloud paging stays reachable
+        val gated = mergeHomePhotos(cloud, local, oldestCloud, gateByOldestCloud = true)
+        assertEquals(listOf("local:i:external:1", "c1", "local:v:external:2", "c2"), ids(gated))
+
+        // Once all cloud pages are loaded (or offline/empty), all unbacked-up device items appear
+        val ungated = mergeHomePhotos(cloud, local, oldestCloud, gateByOldestCloud = false)
+        assertEquals(
+            listOf("local:i:external:1", "c1", "local:v:external:2", "c2", "local:i:external:3"),
+            ids(ungated),
+        )
+        assertEquals(ids(local), ids(mergeHomePhotos(emptyList(), local, null, gateByOldestCloud = false)))
     }
 }

@@ -182,8 +182,9 @@ class Api(context: Context, val baseUrl: String) {
         }.also { accessToken = it }
     }
 
-    /** Absolute URL for an API path or a relative media URL (e.g. `/api/v1/faces/{id}/thumbnail`). */
-    fun url(path: String): String = if (path.startsWith("http")) path else baseUrl + path
+    /** Absolute URL for an API path or a pass-through http/content/file URI. */
+    fun url(path: String): String =
+        if (path.startsWith("http") || path.startsWith("content://") || path.startsWith("file://")) path else baseUrl + path
 
     fun mediaUrl(path: String?): String? = path?.let(::url)
 
@@ -789,6 +790,21 @@ class Api(context: Context, val baseUrl: String) {
             if (albumId != null) put("album_id", albumId)
         })
         return init.jobId
+    }
+
+    internal suspend fun knownUploads(contentHashes: List<String>): Set<String> {
+        if (contentHashes.isEmpty()) return emptySet()
+        val found = HashSet<String>()
+        for (chunk in contentHashes.chunked(2_000)) {
+            val res = send(
+                "POST",
+                "/api/v1/photos/uploads/known",
+                JsonElement.serializer(),
+                buildJsonObject { put("content_hashes", JsonArray(chunk.map(::JsonPrimitive))) },
+            )
+            found += res.jsonObject["known"]?.jsonObject?.keys.orEmpty()
+        }
+        return found
     }
 
     internal suspend fun awaitUpload(jobId: String): String? {
