@@ -4,6 +4,14 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -68,8 +76,6 @@ fun BsInput(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val border by animateColorAsState(if (focused) BsColors.FocusRing else BsColors.ControlBorder, BsMotion.fast(), label = "inputBorder")
     val focusRequester = remember { FocusRequester() }
     if (autoFocus) LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
@@ -91,7 +97,7 @@ fun BsInput(
                 modifier = Modifier
                     .clip(BsShapes.Xl)
                     .background(BsColors.Surface)
-                    .border(if (focused) 2.dp else 1.dp, border, BsShapes.Xl)
+                    .border(1.dp, BsColors.ControlBorder, BsShapes.Xl)
                     .heightIn(min = 48.dp)
                     .padding(horizontal = 14.dp, vertical = if (trailing == null) 12.dp else 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -169,12 +175,16 @@ fun BsSearchBar(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = "Search",
+    onFilters: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val bg by animateColorAsState(if (focused) BsColors.SurfaceHover else BsColors.Surface, BsMotion.fast(), label = "searchBg")
     val focusRequester = remember { FocusRequester() }
-    val style = BsText.Sm
+    val emphasis by animateFloatAsState(
+        if (focused) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 450f), label = "searchEmphasis",
+    )
+    val style = BsText.Base
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -187,29 +197,46 @@ fun BsSearchBar(
         decorationBox = { inner ->
             Row(
                 Modifier
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = 56.dp)
                     .clip(BsShapes.Full)
                     .background(bg)
-                    .border(1.dp, BsColors.ControlBorder, BsShapes.Full)
-                    .bsFocusIndicator(interaction, BsShapes.Full)
-                    .padding(start = 16.dp, end = if (value.isEmpty()) 16.dp else 4.dp),
+                    .border(1.dp, BsColors.Border, BsShapes.Full)
+                    .padding(start = 18.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BsIcon(BsIcons.MagnifyingGlass, Modifier.size(20.dp), tint = BsColors.Muted)
+                BsIcon(
+                    BsIcons.MagnifyingGlass,
+                    Modifier.graphicsLayer {
+                        scaleX = 1f + emphasis * 0.1f
+                        scaleY = scaleX
+                        rotationZ = -12f * emphasis
+                    },
+                    size = 22.dp,
+                    tint = BsColors.MutedSoft,
+                )
                 Box(Modifier.padding(start = 12.dp).weight(1f)) {
                     if (value.isEmpty()) Text(placeholder, style = style, color = BsColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     inner()
                 }
-                if (value.isNotEmpty()) {
+                AnimatedVisibility(
+                    visible = value.isNotEmpty(),
+                    enter = fadeIn(BsMotion.spec()) + scaleIn(initialScale = 0.7f),
+                    exit = fadeOut(BsMotion.fast()) + scaleOut(targetScale = 0.7f),
+                ) {
                     BsIconButton(
-                        BsIcons.XCircleFill,
+                        BsIcons.XCircle,
                         "Clear search",
                         onClick = {
                             focusRequester.requestFocus()
                             onValueChange("")
                         },
                         tint = BsColors.Muted,
+                        iconSize = 22.dp,
                     )
+                }
+                if (onFilters != null) {
+                    Box(Modifier.size(1.dp, 22.dp).background(BsColors.SurfaceActive))
+                    BsIconButton(BsIcons.Funnel, "Filters", onFilters, iconSize = 22.dp)
                 }
             }
         },

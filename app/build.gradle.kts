@@ -6,7 +6,7 @@ plugins {
 }
 
 // Backend origin, e.g. http://10.0.2.2:8000 (emulator -> host) or https://photos.example.com
-val apiUrl: String = (findProperty("bigshelf.apiUrl") as String?)?.trimEnd('/') ?: "http://10.0.2.2:8000"
+val apiUrl: String = (findProperty("bigshelf.apiUrl") as String?)?.trimEnd('/') ?: "https://bigshelf.aswinharidas.uk"
 
 android {
     namespace = "com.bigshelf.app"
@@ -46,6 +46,9 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
@@ -56,6 +59,7 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
+    implementation(libs.haze)
 
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)

@@ -1,6 +1,9 @@
 package com.bigshelf.app
 
 import com.bigshelf.app.ui.canOpen
+import com.bigshelf.app.ui.screens.explore.ParsedSearch
+import com.bigshelf.app.ui.screens.explore.SearchScope
+import com.bigshelf.app.ui.screens.explore.parseSearchQuery
 import android.app.DownloadManager
 import com.bigshelf.app.data.CropBox
 import com.bigshelf.app.data.CropCorner
@@ -16,20 +19,20 @@ import org.junit.Test
 
 class WebParityTest {
     @Test fun nativeProfileDestinationsMatchTheWeb() {
-        val portrait = setOf("composer", "swipe")
-        val advanced = setOf("organize", "duplicates", "rating", "pipelines/runs/42")
-        val meme = setOf("meme-search")
-        val gated = portrait + advanced + meme
+        val portrait = setOf("swipe")
+        val advanced = setOf("organize", "duplicates", "rating")
+        val gated = portrait + advanced
         val expected = mapOf(
             "Pokémon" to portrait + advanced,
             "Photographer" to advanced,
             "Normal user" to emptySet(),
-            "Meme collector" to meme,
+            "Meme collector" to emptySet(),
             null to emptySet(),
         )
         for ((profile, allowed) in expected) {
             assertEquals(allowed, gated.filter { canOpen(profile, it) }.toSet())
             assertEquals(true, canOpen(profile, "albums/42"))
+            assertEquals(true, canOpen(profile, "pipelines"))
         }
     }
 
@@ -74,5 +77,15 @@ class WebParityTest {
         assertEquals(CropBox(0, 25, 40, 35), box.adjust(100, 100, -50, 5, CropCorner.TopLeft))
         assertEquals(CropBox(10, 20, 90, 1), box.adjust(100, 100, 100, -100, CropCorner.BottomRight))
         assertEquals(CropBox(70, 0, 30, 40), box.adjust(100, 100, 100, -100))
+    }
+
+    @Test fun searchTagsParseMemePhotosAndPeopleScopes() {
+        assertEquals(ParsedSearch(SearchScope.All, "sunset", false), parseSearchQuery("sunset"))
+        assertEquals(ParsedSearch(SearchScope.Meme, "", true), parseSearchQuery("@meme"))
+        assertEquals(ParsedSearch(SearchScope.Meme, "cat", true), parseSearchQuery(" @MEME  cat "))
+        assertEquals(ParsedSearch(SearchScope.Photos, "", true), parseSearchQuery("@photos"))
+        assertEquals(ParsedSearch(SearchScope.Photos, "beach", true), parseSearchQuery("@photos beach"))
+        assertEquals(ParsedSearch(SearchScope.People, "", true), parseSearchQuery("@people"))
+        assertEquals(ParsedSearch(SearchScope.People, "Alice", true), parseSearchQuery("@people Alice"))
     }
 }

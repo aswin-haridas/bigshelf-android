@@ -14,7 +14,6 @@ object BsColors {
     val Border = Color(0xFF1F1F1F)
     val BorderFocus = Color(0xFF82828D) // >= 3:1 on every surface
     val ControlBorder = Color(0xFF72727D)
-    val FocusRing = Color(0xFFC4B5FD)
 
     val Foreground = Color(0xFFFFFFFF)
     val Muted = Color(0xFFA3A3A3)

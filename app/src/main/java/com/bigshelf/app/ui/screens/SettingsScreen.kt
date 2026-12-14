@@ -54,8 +54,6 @@ import com.bigshelf.app.ui.components.BsProgress
 import com.bigshelf.app.ui.components.BsSwitch
 import com.bigshelf.app.ui.components.BsTabs
 import com.bigshelf.app.ui.components.TabItem
-import com.bigshelf.app.state.PhotoEvents
-import com.bigshelf.app.ui.photos.photoCountLabel
 import com.bigshelf.app.ui.components.ButtonVariant
 import com.bigshelf.app.ui.components.Spinner
 import com.bigshelf.app.ui.components.bsClickable
@@ -160,64 +158,6 @@ private fun Section(title: String, hint: String) {
     }
 }
 
-/** People hidden with Skip on Composer, each with an Unskip to bring them back. */
-@Composable
-private fun SkippedPeople() {
-    val api = BigShelfApp.api
-    val scope = rememberCoroutineScope()
-    val people = rememberQuery("people-all", invalidatedBy = setOf("people")) { api.people().items }
-    val skipped = people.data.orEmpty().filter { it.isSkipped }
-    var pending by remember { mutableStateOf<String?>(null) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Section("Skipped people", "Skipped people never appear in Composer.")
-        SettingsCard {
-            when {
-                people.isLoading -> Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                    Spinner(size = 16.dp, tint = BsColors.Muted)
-                }
-                people.isError && people.data == null -> Text(
-                    "Unable to load skipped people.",
-                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    style = BsText.Xs,
-                    color = BsColors.Muted,
-                )
-                skipped.isEmpty() -> Text(
-                    "No skipped people. Use Skip on the Composer page to hide someone.",
-                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    style = BsText.Xs,
-                    color = BsColors.Muted,
-                )
-                else -> skipped.forEachIndexed { i, person ->
-                    SettingRow(person.name, photoCountLabel(person.photoCount), Modifier.divider(i > 0)) {
-                        BsButton(
-                            onClick = {
-                                pending = person.id
-                                scope.launch {
-                                    try {
-                                        api.unskipPerson(person.id)
-                                        PhotoEvents.invalidate("people")
-                                        toast.success("${person.name} will appear in Cluster again")
-                                    } catch (_: Exception) {
-                                        toast.error("Couldn't unskip this person")
-                                    } finally {
-                                        pending = null
-                                    }
-                                }
-                            },
-                            variant = ButtonVariant.Secondary,
-                            enabled = pending == null,
-                        ) {
-                            if (pending == person.id) Spinner(size = 16.dp) else BsIcon(BsIcons.UserPlus, size = 16.dp)
-                            Text("Unskip")
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** Label + hint over a full-width segmented control (sizes, order), a divider above it. */
 @Composable
 private fun TabsRow(label: String, hint: String, content: @Composable () -> Unit) {
@@ -297,7 +237,7 @@ private fun WorkspaceProfileRow() {
 }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onPipelines: () -> Unit) {
     val api = BigShelfApp.api
     val settings = BigShelfApp.settings
     val scope = rememberCoroutineScope()
@@ -351,14 +291,24 @@ fun SettingsScreen(onBack: () -> Unit) {
             )
         }
 
-        if (canOpen(LocalProfile.current.value, Routes.COMPOSER)) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Section("Composer", "Which photos Composer may pick.")
-            SettingsCard {
-                ToggleRow("AI images", "Include AI images.", settings.includeAi, settings::updateIncludeAi)
+        SettingsCard {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .bsClickable(scale = 1f, onClick = onPipelines)
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                BsIcon(BsIcons.FlowArrow, size = 20.dp, tint = BsColors.Muted)
+                Column(Modifier.weight(1f)) {
+                    Text("Pipelines", style = BsText.Sm.copy(fontWeight = BsWeight.Medium))
+                    Text("Run background jobs and inspect logs", style = BsText.Xs, color = BsColors.Muted)
+                }
+                BsIcon(BsIcons.CaretRight, size = 16.dp, tint = BsColors.MutedFaint)
             }
         }
-
-        if (canOpen(LocalProfile.current.value, Routes.COMPOSER)) SkippedPeople()
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionTitle("System")

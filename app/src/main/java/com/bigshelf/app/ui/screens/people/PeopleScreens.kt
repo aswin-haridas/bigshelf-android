@@ -1,13 +1,12 @@
 package com.bigshelf.app.ui.screens.people
 
-import androidx.compose.foundation.background
+import android.content.Context
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.ui.platform.LocalContext
+import com.bigshelf.app.state.AuthStore
+import com.bigshelf.app.ui.components.LoadError
+
 import com.bigshelf.app.ui.shell.LocalBottomBarInset
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import com.bigshelf.app.ui.theme.BsShapes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -25,7 +23,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,18 +33,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bigshelf.app.BigShelfApp
 import com.bigshelf.app.data.FaceItem
 import com.bigshelf.app.data.PersonList
-import com.bigshelf.app.data.Photo
 import com.bigshelf.app.data.PhotoPage
 import com.bigshelf.app.state.PhotoEvents
 import com.bigshelf.app.state.QueryState
 import com.bigshelf.app.state.rememberQuery
 import com.bigshelf.app.ui.components.BsButton
-import com.bigshelf.app.ui.components.BsIcon
 import com.bigshelf.app.ui.components.BsIconButton
 import com.bigshelf.app.ui.components.BsInput
 import com.bigshelf.app.ui.components.BsModal
@@ -57,28 +51,23 @@ import com.bigshelf.app.ui.components.BsTabs
 import com.bigshelf.app.ui.components.ButtonVariant
 import com.bigshelf.app.ui.components.EmptyState
 import com.bigshelf.app.ui.photos.GalleryPlaceholder
-import com.bigshelf.app.ui.components.Spinner
 import com.bigshelf.app.ui.components.TabItem
-import com.bigshelf.app.ui.components.bsClickable
 import com.bigshelf.app.ui.components.toast
 import com.bigshelf.app.ui.photos.Avatar
 import com.bigshelf.app.ui.photos.AvatarTile
 import com.bigshelf.app.ui.photos.ImagesGrid
 import com.bigshelf.app.ui.photos.Slideshow
 import com.bigshelf.app.ui.photos.personImageSrc
-import com.bigshelf.app.ui.photos.photoCountLabel
 import com.bigshelf.app.ui.theme.BsColors
 import com.bigshelf.app.ui.theme.BsIcons
 import com.bigshelf.app.ui.theme.BsText
-import com.bigshelf.app.ui.theme.BsWeight
 import kotlinx.coroutines.launch
 
-enum class PeopleTab { People, Faces, Untagged }
+enum class PeopleTab { People, Untagged }
 
 // Shared by every People-section page so the tab bar stays identical (web PEOPLE_TABS)
 private val PEOPLE_TABS = listOf(
     TabItem(PeopleTab.People, "Profiles"),
-    TabItem(PeopleTab.Faces, "Faces"),
     TabItem(PeopleTab.Untagged, "Untagged"),
 )
 
@@ -108,221 +97,64 @@ private fun PeopleHeader(active: PeopleTab, onTab: (PeopleTab) -> Unit, below: @
 }
 
 @Composable
-fun PeopleScreen(query: QueryState<PersonList>, onPerson: (String) -> Unit, onTab: (PeopleTab) -> Unit) {
+fun PeopleScreen(
+    query: QueryState<PersonList>,
+    faces: QueryState<List<FaceItem>>,
+    onPerson: (String) -> Unit,
+    onFace: (String) -> Unit,
+    onTab: (PeopleTab) -> Unit,
+) {
     var search by rememberSaveable { mutableStateOf("") }
+    val term = search.trim()
+    val descriptions = profileDescriptions()
+    val account = profileAccount()
     val people = query.data?.items.orEmpty().filter {
-        it.photoCount > 0 && it.name.lowercase().contains(search.trim().lowercase())
+        it.photoCount > 0 && it.name.contains(term, ignoreCase = true)
     }
+    val unnamed = if ("Unnamed".contains(term, ignoreCase = true)) {
+        faces.data.orEmpty().filter { !it.isIgnored && it.faceName.isNullOrBlank() }.distinctBy { it.groupKey }
+    } else emptyList()
 
     Column(Modifier.fillMaxSize()) {
         PeopleHeader(PeopleTab.People, onTab) {
             BsSearchBar(search, { search = it }, Modifier.fillMaxWidth(), placeholder = "Search profiles")
         }
         when {
-            query.isLoading -> GalleryPlaceholder()
-            query.isError && query.data == null -> com.bigshelf.app.ui.components.LoadError(query::refetch, what = "people")
-            people.isEmpty() -> EmptyState(
-                if (search.isNotEmpty()) "No profiles matching \"$search\"" else "No profiles yet",
-            )
+            people.isEmpty() && unnamed.isEmpty() && (query.isLoading || faces.isLoading) -> GalleryPlaceholder()
+            people.isEmpty() && unnamed.isEmpty() && !query.isError && !faces.isError ->
+                EmptyState(if (term.isNotEmpty()) "No profiles matching \"$term\"" else "No profiles yet")
             else -> FaceGrid {
-                items(people, key = { it.id }) { person ->
-                    AvatarTile(personImageSrc(person), person.name, photoCountLabel(person.photoCount), onClick = { onPerson(person.id) })
+                items(people, key = { "person-${it.id}" }) { person ->
+                    AvatarTile(
+                        personImageSrc(person), person.name, descriptions.getString("$account/${person.id}", null),
+                        onClick = { onPerson(person.id) },
+                    )
                 }
-            }
-        }
-    }
-}
-
-/**
- * Detected Faces tab (web faces-grid.tsx): face groups that aren't named yet. Cluster matches
- * them to existing people; Select picks groups to merge (into the first picked) or forget.
- */
-@Composable
-fun FacesScreen(query: QueryState<List<FaceItem>>, onFace: (String) -> Unit, onTab: (PeopleTab) -> Unit, onOpenPhoto: (String) -> Unit) {
-    val api = BigShelfApp.api
-    val scope = rememberCoroutineScope()
-    val faces = query.data.orEmpty().filter { !it.isIgnored && it.faceName == null }
-    var taggingAll by remember { mutableStateOf(false) }
-    val visited = remember { mutableStateListOf<String>() }
-    var advancing by remember { mutableStateOf(false) }
-    val remaining = faces.filterNot { it.id in visited }
-    val next = remaining.firstOrNull()
-    LaunchedEffect(taggingAll, next, advancing) {
-        if (taggingAll && next == null && !advancing) {
-            taggingAll = false
-            toast.success("Face queue complete")
-        }
-    }
-    if (taggingAll && next != null && !advancing) key(next.id) {
-        TagFaceModal(
-            next,
-            onClose = { taggingAll = false },
-            onDone = {
-                advancing = true
-                scope.launch {
-                    try {
-                        query.data = api.faces()
-                        visited.add(next.id)
-                    } catch (_: Exception) {
-                        taggingAll = false
-                        toast.error("Couldn't load the next faces")
-                    } finally { advancing = false }
+                items(unnamed, key = { "face-${it.groupKey}" }) { face ->
+                    AvatarTile(faceImageSrc(face), "Unnamed", null, onClick = { onFace(face.id) })
                 }
-            },
-            onOpenPhoto = onOpenPhoto,
-            remaining = remaining.size,
-            onSkip = { visited.add(next.id) },
-        )
-    }
-    var clustering by remember { mutableStateOf(false) }
-    var selecting by remember { mutableStateOf(false) }
-    // Ordered: the first pick is the group the rest are merged into
-    val selected = remember { mutableStateListOf<String>() }
-    var busy by remember { mutableStateOf<String?>(null) }
-
-    fun cluster() {
-        clustering = true
-        scope.launch {
-            try {
-                val matched = api.clusterFaces().autoAssignedToPeople
-                PhotoEvents.invalidate("faces", "people", "photos")
-                if (matched > 0) toast.success("Matched $matched faces to existing people")
-                else toast.info("No faces matched existing people")
-            } catch (_: Exception) {
-                toast.error("Failed to match faces")
-            } finally {
-                clustering = false
-            }
-        }
-    }
-
-    fun merge() {
-        val (target, sources) = selected.first() to selected.drop(1)
-        busy = "merge"
-        scope.launch {
-            // Keys the backend reports stale; refreshed even if a later merge fails
-            val stale = mutableSetOf("faces")
-            try {
-                sources.forEach { stale += api.mergeFaceGroup(it, target).invalidate }
-                toast.success("Merged ${sources.size + 1} groups")
-                selected.clear()
-            } catch (_: Exception) {
-                toast.error("Failed to merge groups")
-            } finally {
-                PhotoEvents.invalidate(*stale.toTypedArray())
-                busy = null
-            }
-        }
-    }
-
-    // Forget every selected group; failed ones stay selected so they can be retried
-    fun forget() {
-        busy = "forget"
-        scope.launch {
-            val failed = selected.filter { id -> runCatching { api.ignoreFace(id) }.isFailure }
-            val done = selected.size - failed.size
-            selected.clear()
-            selected.addAll(failed)
-            PhotoEvents.invalidate("faces", "people", "photos")
-            if (failed.isNotEmpty()) toast.error("Failed to forget ${failed.size} face(s)") else toast.success("$done face(s) forgotten")
-            busy = null
-        }
-    }
-
-    Column(Modifier.fillMaxSize()) {
-        PeopleHeader(PeopleTab.Faces, onTab) {
-            BsButton(
-                onClick = { visited.clear(); selecting = false; selected.clear(); taggingAll = true },
-                enabled = faces.isNotEmpty() && !advancing && !clustering,
-                loading = advancing,
-            ) { Text("Tag all") }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BsButton(
-                    onClick = ::cluster,
-                    modifier = Modifier.weight(1f),
-                    variant = ButtonVariant.Secondary,
-                    enabled = !clustering && faces.isNotEmpty(),
-                    loading = clustering,
-                    textStyle = BsText.Xs,
-                ) { Text(if (clustering) "Grouping…" else "Group faces") }
-                BsButton(
-                    onClick = {
-                        selecting = !selecting
-                        selected.clear()
-                    },
-                    modifier = Modifier.weight(1f),
-                    variant = if (selecting) ButtonVariant.Primary else ButtonVariant.Secondary,
-                    enabled = faces.isNotEmpty(),
-                    textStyle = BsText.Xs,
-                ) { Text(if (selecting) "Done" else "Select") }
-            }
-        }
-        Box(Modifier.weight(1f)) {
-            when {
-                query.isLoading -> GalleryPlaceholder()
-                faces.isEmpty() -> EmptyState("No untagged faces", description = "Detected faces without a name will appear here.")
-                else -> FaceGrid {
-                    items(faces, key = { it.id }) { face ->
-                        val picked = face.id in selected
-                        Box {
-                            AvatarTile(
-                                imageSrc = faceImageSrc(face),
-                                name = null,
-                                // Each card is one detected group; show its size once merged/clustered
-                                subtitle = face.faceCount?.takeIf { it > 1 }?.let { "$it faces" },
-                                onClick = {
-                                    if (!selecting) onFace(face.id)
-                                    else if (!selected.remove(face.id)) selected.add(face.id)
-                                },
-                            )
-                            if (selecting) {
-                                Box(
-                                    Modifier
-                                        .padding(4.dp)
-                                        .size(24.dp)
-                                        .clip(BsShapes.Full)
-                                        .background(if (picked) BsColors.Primary else Color.Black.copy(alpha = 0.4f))
-                                        .border(1.dp, BsColors.Muted.copy(alpha = 0.7f), BsShapes.Full),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (picked) BsIcon(BsIcons.Check, size = 14.dp, tint = BsColors.Foreground)
-                                }
-                            }
-                        }
+                if (query.isError || faces.isError) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        LoadError(
+                            onRetry = {
+                                if (query.isError) query.refetch()
+                                if (faces.isError) faces.refetch()
+                            },
+                            what = "profiles",
+                        )
                     }
                 }
             }
         }
-        if (selected.isNotEmpty()) {
-            Row(
-                Modifier.fillMaxWidth().background(BsColors.Surface).padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("${selected.size} selected", Modifier.weight(1f), style = BsText.Xs, color = BsColors.Muted)
-                BsButton(
-                    onClick = ::merge,
-                    variant = ButtonVariant.Secondary,
-                    enabled = busy == null && selected.size >= 2,
-                    loading = busy == "merge",
-                    textStyle = BsText.Xs,
-                ) {
-                    BsIcon(BsIcons.GitMerge, size = 14.dp)
-                    Text("Merge")
-                }
-                BsButton(
-                    onClick = ::forget,
-                    variant = ButtonVariant.Danger,
-                    enabled = busy == null,
-                    loading = busy == "forget",
-                    textStyle = BsText.Xs,
-                ) { Text("Forget") }
-            }
-        }
     }
 }
 
-/** Untagged Photos tab: photos nobody is tagged in. */
+@Composable
+private fun profileDescriptions() =
+    LocalContext.current.getSharedPreferences("profile-descriptions", Context.MODE_PRIVATE)
+
+private fun profileAccount() = "${BigShelfApp.api.baseUrl}/${AuthStore.user?.id.orEmpty()}"
+
 @Composable
 fun UntaggedScreen(query: QueryState<PhotoPage>, onOpenPhoto: (String) -> Unit, onTab: (PeopleTab) -> Unit) {
     Column(Modifier.fillMaxSize()) {
@@ -337,8 +169,7 @@ fun UntaggedScreen(query: QueryState<PhotoPage>, onOpenPhoto: (String) -> Unit, 
 }
 
 /**
- * A person laid out like an Instagram profile: avatar beside Photos / Videos / Years, the name,
- * Rename and Merge buttons, then their photos in the server's similarity order.
+ * Profile description and actions above photos in the server's similarity order.
  */
 @Composable
 fun PersonScreen(personId: String, onBack: () -> Unit, onOpenPhoto: (String) -> Unit, onMerged: (String) -> Unit) {
@@ -351,6 +182,10 @@ fun PersonScreen(personId: String, onBack: () -> Unit, onOpenPhoto: (String) -> 
     var saving by remember { mutableStateOf(false) }
     var merging by remember { mutableStateOf(false) }
     var slideshow by remember { mutableStateOf(false) }
+    val descriptions = profileDescriptions()
+    val descriptionKey = "${profileAccount()}/$personId"
+    var description by remember(descriptionKey) { mutableStateOf(descriptions.getString(descriptionKey, "").orEmpty()) }
+    var draft by rememberSaveable(descriptionKey) { mutableStateOf<String?>(null) }
 
     fun save() {
         val clean = name.trim()
@@ -398,7 +233,7 @@ fun PersonScreen(personId: String, onBack: () -> Unit, onOpenPhoto: (String) -> 
                             p.photoPerson?.let { it.thumbnailUrl ?: it.faceId?.let { id -> "/api/v1/faces/$id/thumbnail" } }
                         }
                         ?: data.items.firstOrNull()?.thumbnailUrl
-                    ProfileHeader(avatar, data.person.name, data.items, data.total) {
+                    ProfileHeader(avatar, data.person.name, description.takeIf { it.isNotBlank() }, onEdit = { draft = description }) {
                         BsButton(
                             onClick = {
                                 name = data.person.name
@@ -412,6 +247,28 @@ fun PersonScreen(personId: String, onBack: () -> Unit, onOpenPhoto: (String) -> 
                         }
                     }
                 },
+            )
+        }
+    }
+
+    draft?.let { text ->
+        BsModal(
+            title = "Profile description",
+            onClose = { draft = null },
+            footer = {
+                BsButton(onClick = {
+                    description = text.trim()
+                    descriptions.edit().putString(descriptionKey, description).apply()
+                    draft = null
+                }) { Text("Save") }
+            },
+        ) {
+            BsInput(
+                value = text,
+                onValueChange = { draft = it.take(120) },
+                placeholder = "For example, a friend from school",
+                accessibilityLabel = "Profile description",
+                autoFocus = true,
             )
         }
     }
@@ -471,7 +328,7 @@ fun FacePhotosScreen(faceId: String, onBack: () -> Unit, onOpenPhoto: (String) -
 
     Column(Modifier.fillMaxSize()) {
         PageHeader(
-            data?.face?.faceName ?: "Untagged face",
+            "Unnamed",
             leading = { BsIconButton(BsIcons.ArrowLeft, "Back", onClick = onBack, tint = BsColors.Foreground) },
         ) {
             BsIconButton(BsIcons.Trash, "Forget face", onClick = ::forget, loading = busy == "forget", enabled = data != null, tint = BsColors.Danger)
@@ -484,7 +341,7 @@ fun FacePhotosScreen(faceId: String, onBack: () -> Unit, onOpenPhoto: (String) -
                 onOpen = { onOpenPhoto(it.id) },
                 groupByDate = false,
                 header = {
-                    ProfileHeader(faceImageSrc(data.face), data.face.faceName ?: "Untagged face", data.items, data.total) {
+                    ProfileHeader(faceImageSrc(data.face), "Unnamed") {
                         BsButton(onClick = { modal = "tag" }, modifier = Modifier.weight(1f)) { Text("Tag") }
                         BsButton(onClick = { modal = "merge" }, modifier = Modifier.weight(1f), variant = ButtonVariant.Secondary) { Text("Merge") }
                     }
@@ -501,40 +358,26 @@ fun FacePhotosScreen(faceId: String, onBack: () -> Unit, onOpenPhoto: (String) -
     }
 }
 
-/**
- * Instagram profile header: 72dp avatar beside Photos / Videos / Years, the first year under
- * it, then an optional row of equal-width buttons.
- */
 @Composable
 private fun ProfileHeader(
     imageSrc: String?,
     name: String,
-    photos: List<Photo>,
-    total: Int,
-    actions: (@Composable RowScope.() -> Unit)? = null,
+    description: String? = null,
+    onEdit: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit,
 ) {
-    val years = remember(photos) { photos.mapNotNull { (it.takenAt ?: it.createdAt)?.take(4)?.toIntOrNull() }.toSet() }
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Avatar(imageSrc, name, Modifier.size(72.dp))
-            Row(Modifier.weight(1f).padding(start = 16.dp)) {
-                Stat(total, if (total == 1) "Photo" else "Photos")
-                Stat(photos.count { it.isVideo }, "Videos")
-                Stat(years.size, if (years.size == 1) "Year" else "Years")
+            if (onEdit != null) {
+                Column(Modifier.weight(1f)) {
+                    if (description != null) Text(description, style = BsText.Sm, color = BsColors.Foreground)
+                    BsButton(onClick = onEdit, variant = ButtonVariant.Ghost, textStyle = BsText.Xs) {
+                        Text(if (description == null) "Add description" else "Edit description")
+                    }
+                }
             }
         }
-        // The name is already the page title, so only the first year sits under the avatar
-        years.minOrNull()?.let { Text("Since $it", Modifier.padding(top = 12.dp), style = BsText.Xs, color = BsColors.Muted) }
-        if (actions != null) {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
-        }
-    }
-}
-
-@Composable
-private fun RowScope.Stat(value: Int, label: String) {
-    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("$value", style = BsText.Base.copy(fontWeight = BsWeight.Semibold))
-        Text(label, style = BsText.Xs, color = BsColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
     }
 }

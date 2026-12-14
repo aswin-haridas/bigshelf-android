@@ -4,6 +4,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
+import com.bigshelf.app.ui.photos.photoDestination
 import androidx.navigation.navArgument
 import com.bigshelf.app.data.PhotoFilter
 import com.bigshelf.app.ui.Routes
@@ -14,12 +15,12 @@ private fun optional(name: String) = navArgument(name) {
     defaultValue = null
 }
 
-/** The Search tab's pages: albums, places and the map, events, colours, bursts, smart filters. */
+/** The Search tab's pages: albums, places and the map, events, colours, smart filters. */
 internal fun NavGraphBuilder.searchGraph(nav: NavHostController, collections: GalleryCollections, onBack: () -> Unit, openPhoto: (String) -> Unit) {
     val go: (String) -> Unit = { nav.navigate(it) }
-    composable(Routes.SEARCH) { SearchScreen(collections, onNavigate = go, onOpenPhoto = openPhoto) }
+    photoDestination(Routes.SEARCH) { SearchScreen(collections, onNavigate = go, onOpenPhoto = openPhoto) }
     composable(Routes.ALBUMS) { AlbumsScreen(collections.albums, onBack = onBack, onNavigate = go) }
-    composable(Routes.ALBUM, arguments = listOf(navArgument("albumId") { type = NavType.StringType })) {
+    photoDestination(Routes.ALBUM, arguments = listOf(navArgument("albumId") { type = NavType.StringType })) {
         AlbumScreen(it.arguments?.getString("albumId").orEmpty(), onBack = onBack, onNavigate = go, onOpenPhoto = openPhoto)
     }
     composable(Routes.PLACES) { PlacesScreen(collections.places, onBack = onBack, onNavigate = go) }
@@ -32,14 +33,13 @@ internal fun NavGraphBuilder.searchGraph(nav: NavHostController, collections: Ga
         )
     }
     composable(Routes.EVENTS) { EventsScreen(collections.events.data, onBack = onBack, onNavigate = go) }
-    composable(Routes.COLOR, arguments = listOf(navArgument("color") { type = NavType.StringType })) {
+    photoDestination(Routes.COLOR, arguments = listOf(navArgument("color") { type = NavType.StringType })) {
         ColorScreen(it.arguments?.getString("color").orEmpty(), onBack = onBack, onOpenPhoto = openPhoto)
     }
-    composable(Routes.TAG, arguments = listOf(navArgument("tag") { type = NavType.StringType })) {
+    photoDestination(Routes.TAG, arguments = listOf(navArgument("tag") { type = NavType.StringType })) {
         TagScreen(it.arguments?.getString("tag").orEmpty(), onBack = onBack, onOpenPhoto = openPhoto)
     }
-    composable(Routes.BURSTS) { BurstsScreen(onBack = onBack, onOpenPhoto = openPhoto) }
-    composable(
+    photoDestination(
         Routes.FILTERED,
         arguments = listOf(optional("title"), optional("from"), optional("to"), optional("bbox"), optional("unorganized")),
     ) {

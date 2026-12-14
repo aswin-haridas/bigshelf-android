@@ -63,10 +63,4 @@ class ViewSettings(context: Context) {
         private set
 
     fun updateAutosplit(value: Boolean) { autosplit = value }
-
-    // Let Composer pick AI images too
-    var includeAi by pref(false)
-        private set
-
-    fun updateIncludeAi(value: Boolean) { includeAi = value }
 }

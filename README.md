@@ -7,12 +7,8 @@ started as ports of the web ones, but the look is now its own: minimal, true bla
 ## Run it
 
 1. Open the `android/` folder in a recent Android Studio (Meerkat or newer), or use the Gradle wrapper.
-2. Point the app at your backend. The default is `http://10.0.2.2:8000`, which is the host
-   machine as seen from the emulator (`docker compose up` exposes the API on port 8000).
-   ```sh
-   ./gradlew installDebug -Pbigshelf.apiUrl=https://photos.example.com
-   ```
-   You can also set `bigshelf.apiUrl` in `gradle.properties` or `~/.gradle/gradle.properties`.
+2. Run `./gradlew installDebug`. The app connects to `https://bigshelf.aswinharidas.uk` by default.
+   To explicitly target another backend, pass `-Pbigshelf.apiUrl=https://photos.example.com`.
 3. Sign in with an existing account, or create one from the Sign Up link.
 
 Requires JDK 17+. minSdk 26, targetSdk 35.
@@ -22,7 +18,7 @@ Requires JDK 17+. minSdk 26, targetSdk 35.
 The Android look deliberately differs from the web app: true-black background, near-monochrome
 greys with purple kept only as the accent, white primary buttons, borderless icon buttons and tabs,
 rounder corners, a labeled bottom bar, and Inter (bundled in `res/font`) everywhere. The Photos
-tab defaults to a date-grouped timeline with an optional Instagram-style burst feed; search results
+tab shows a timeline with month headers; search results
 use an Explore-style mosaic and each person opens as an Instagram-style profile.
 Token names still follow the web's, so the tables below show where each piece came from.
 
@@ -64,11 +60,9 @@ Where the phone has no hover, a few hover-only details are adapted for touch:
 
 - Sign in / sign up, with the session kept across restarts through the `refresh_token`
   cookie, like the web.
-- Home timeline with month headers, a remembered All photos / Feed switch, infinite scroll, text search and the "show AI images"
-  setting. Uploads go through the same presigned flow as the web, with the progress box.
-- Labeled bottom navigation (Photos, Search, Upload, People, Library) saves section state when
-  switching tabs. Library groups albums, sharing, Archive and Bin first, then storage/import,
-  tidy-up tools, creation tools, advanced pipelines and account settings.
+- Photos shows a single timeline with month headers, infinite scrolling, a camera, an upload picker,
+  and the "show AI images" setting. Uploads show progress in the app.
+- The bottom navigation opens Photos, Search, People, and Library.
 - Search tab: albums with sub-albums, places (named by the phone's Geocoder) and a map of
   where photos were taken (OpenStreetMap via osmdroid, no API key), events and trips grouped
   by time and distance from home, colour chips, Best shots (bursts with the best frame marked,
@@ -86,9 +80,11 @@ Where the phone has no hover, a few hover-only details are adapted for touch:
 - Location: uploads ask for media location access, since Android strips GPS from picked
   photos without it. The backend reads GPS and camera details at upload; photos uploaded
   before that have none, because the stored originals were re-encoded without metadata.
-- People: the People, Detected Faces and Untagged Photos tabs, a person page with rename,
-  download all and merge, and face groups with tag, merge and forget. Detected Faces can
-  cluster faces into existing people, and Select picks groups to merge or forget together.
+- Profiles includes named people and detected face groups labeled Unnamed. Open a face to tag,
+  merge, or forget it. Named profiles support rename, merge, and a short editable description
+  saved on the Android device. Untagged photos have a separate tab.
+- In Albums, press and hold a card and drop it on another visible album card. Choose Move inside
+  to keep it as a sub-album, or Merge albums to move its photos and sub-albums into the destination.
 - Bin (restore, delete permanently, empty Bin), Archive folders, Settings
   (AI images, archive on download from any download button, Triptych and Triplets options,
   skipped people).
@@ -130,8 +126,6 @@ app/src/main/java/com/bigshelf/app/
 ## Web parity (through web commit `0cc7132`)
 
 - Library now includes Wardrobe (automatically fashion-tagged photos).
-- Detected Faces loads every page and offers Tag all: type or pick a profile, skip, forget,
-  and view the group's photos for context. Suggestions use both face and photo context.
 - Renaming a profile to an existing name follows the surviving merged profile. Merge search
   focuses automatically, and deleting from a nested photo viewer returns to its source screen.
 - Triplets prepares the visible set plus four more sequentially, bounds its cache, offers
@@ -146,7 +140,6 @@ release tests and publishes a versioned production APK through the existing rele
 
 ## Browsing performance
 
-The default All photos view skips burst discovery; Feed loads burst membership only while open.
 Grid thumbnail prefetch is limited to the next 12 photos, decodes at 480px, and cancels requests
 when the viewport or screen changes. Paging deduplicates IDs with a set, and queries cancel their
 coroutine work when their keys or screens leave composition. Larger touch targets and selected-tab

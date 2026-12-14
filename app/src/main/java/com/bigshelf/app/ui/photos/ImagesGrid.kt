@@ -263,6 +263,7 @@ private fun Tile(
         selected = SelectionStore.isSelected(photo.id),
         selectionActive = selectionActive,
         onClick = { open(photo) },
+        imageModifier = if (photo.isVideo) Modifier else Modifier.photoBounds(photo.id),
         onToggle = { SelectionStore.toggle(photo) },
         modifier = modifier,
         aspectRatio = aspectRatio,

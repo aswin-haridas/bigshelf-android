@@ -12,10 +12,9 @@ import kotlinx.coroutines.sync.withLock
 internal val workspaceProfiles = listOf("Normal user", "Photographer", "Pokémon", "Meme collector")
 
 internal fun canOpen(profile: String?, route: String): Boolean = when (route.substringBefore('/')) {
-    Routes.COMPOSER, Routes.SWIPE -> profile == "Pokémon"
-    Routes.ORGANIZE, Routes.DUPLICATES, Routes.RATING, Routes.PIPELINES ->
+    Routes.SWIPE -> profile == "Pokémon"
+    Routes.ORGANIZE, Routes.DUPLICATES, Routes.RATING ->
         profile == "Pokémon" || profile == "Photographer"
-    Routes.MEME_SEARCH -> profile == "Meme collector"
     else -> true
 }
 

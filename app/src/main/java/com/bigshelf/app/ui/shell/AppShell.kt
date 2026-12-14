@@ -1,47 +1,54 @@
 package com.bigshelf.app.ui.shell
 
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
-import com.bigshelf.app.ui.theme.BsWeight
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.size
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import com.bigshelf.app.ui.theme.BsShapes
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +59,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import com.bigshelf.app.ui.photos.photoDestination
+import com.bigshelf.app.ui.photos.PhotoTransitions
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
@@ -69,20 +78,19 @@ import com.bigshelf.app.ui.WorkspaceProfile
 import com.bigshelf.app.ui.canOpen
 import com.bigshelf.app.ui.Routes
 import com.bigshelf.app.ui.components.BsIcon
+import com.bigshelf.app.ui.components.pressScale
 import com.bigshelf.app.ui.components.bsClickable
 import com.bigshelf.app.ui.screens.ArchiveFolderScreen
 import com.bigshelf.app.ui.screens.ArchiveScreen
 import com.bigshelf.app.ui.screens.StorageScreen
 import com.bigshelf.app.ui.screens.BinScreen
+import com.bigshelf.app.ui.screens.CameraScreen
 import com.bigshelf.app.ui.screens.HomeScreen
-import com.bigshelf.app.ui.screens.rememberHomeBursts
 import com.bigshelf.app.ui.components.BsModal
 import com.bigshelf.app.ui.screens.SettingsScreen
 import com.bigshelf.app.ui.screens.SharingScreen
-import com.bigshelf.app.ui.screens.explore.MemeSearchScreen
 import com.bigshelf.app.ui.screens.explore.searchGraph
 import com.bigshelf.app.ui.screens.people.FacePhotosScreen
-import com.bigshelf.app.ui.screens.people.FacesScreen
 import com.bigshelf.app.ui.screens.people.PeopleScreen
 import com.bigshelf.app.ui.screens.people.PeopleTab
 import com.bigshelf.app.ui.screens.people.PersonScreen
@@ -90,15 +98,12 @@ import com.bigshelf.app.ui.screens.people.UntaggedScreen
 import com.bigshelf.app.ui.screens.photo.PhotoScreen
 import com.bigshelf.app.BigShelfApp
 import com.bigshelf.app.ui.screens.tools.DuplicatesScreen
-import com.bigshelf.app.ui.screens.tools.ComposerScreen
 import com.bigshelf.app.ui.screens.tools.RatingScreen
 import com.bigshelf.app.ui.screens.tools.SwipeScreen
 import com.bigshelf.app.ui.screens.tools.OrganizeScreen
 import com.bigshelf.app.ui.screens.tools.PipelinesScreen
-import com.bigshelf.app.ui.screens.tools.RunScreen
 import com.bigshelf.app.ui.theme.BsColors
 import com.bigshelf.app.ui.theme.BsIcons
-import com.bigshelf.app.ui.theme.BsText
 import com.bigshelf.app.ui.theme.BsMotion
 
 /** The concrete path of a back-stack entry, e.g. "people/42" (web `location.pathname`). */
@@ -108,18 +113,17 @@ private fun NavBackStackEntry.path(): String {
     return Regex("""\{(\w+)\}""").replace(route) { args.getString(it.groupValues[1]).orEmpty() }
 }
 
-/** Bottom-bar tabs: label, route, icon, filled icon when active. */
-private data class Tab(val label: String, val route: String, val icon: ImageVector, val activeIcon: ImageVector)
+private data class Tab(val label: String, val route: String, val icon: ImageVector)
 
 private val TABS = listOf(
-    Tab("Photos", Routes.HOME, BsIcons.Images, BsIcons.ImagesFill),
-    Tab("Search", Routes.SEARCH, BsIcons.MagnifyingGlass, BsIcons.MagnifyingGlassFill),
-    Tab("People", Routes.PEOPLE, BsIcons.Users, BsIcons.UsersFill),
-    Tab("Library", Routes.LIBRARY, BsIcons.SquaresFour, BsIcons.SquaresFourFill),
+    Tab("Photos", Routes.HOME, BsIcons.Images),
+    Tab("Search", Routes.SEARCH, BsIcons.MagnifyingGlass),
+    Tab("People", Routes.PEOPLE, BsIcons.Users),
+    Tab("Library", Routes.LIBRARY, BsIcons.SquaresFour),
 )
 
-// Pages the Search tab owns: albums, places and the map, events, colours, bursts, smart filters
-private val SEARCH_PAGES = listOf("search", "albums", "places", "map", "events", "colors", "bursts", "filtered", "tags")
+// Pages the Search tab owns: albums, places and the map, events, colours, smart filters
+private val SEARCH_PAGES = listOf("search", "albums", "places", "map", "events", "colors", "filtered", "tags")
 
 /** Which tab owns [path]: Library holds everything that isn't Photos, Search or People. */
 private fun tabFor(path: String) = when {
@@ -158,12 +162,11 @@ fun AppShell() {
         from.value = path
     }
 
-    // Keep each tab's saved scroll and navigation state when switching sections.
+    // Tab taps open the section root, even when reselecting the current tab.
     fun go(route: String) {
         nav.navigate(route) {
-            popUpTo(Routes.HOME) { saveState = true }
+            popUpTo(Routes.HOME) { inclusive = false }
             launchSingleTop = true
-            restoreState = true
         }
     }
     fun back() {
@@ -174,25 +177,57 @@ fun AppShell() {
     val inViewer = path.startsWith("photos/")
     // Landscape-locked Duplicates needs every bit of height, and Swipe keeps its actions where the
     // thumb rests; Organize also keeps its exit and actions in focus, so these drop the bottom bar
-    val fullScreen = inViewer || path == Routes.DUPLICATES || path == Routes.RATING || path == Routes.SWIPE || path == Routes.ORGANIZE
-    // Nav and selection bar both dock below the page; selection replaces the nav
+    val fullScreen = inViewer || path == Routes.CAMERA || path == Routes.DUPLICATES || path == Routes.RATING || path == Routes.SWIPE || path == Routes.ORGANIZE
     val showNav = !selecting && !fullScreen
-    Column(Modifier.fillMaxSize().background(BsColors.Background)) {
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .statusBarsPadding()
-                // Landscape: keep the punch-hole camera off the grid (viewer stays full-bleed)
-                .then(if (fullScreen) Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)))
-                .then(if (selecting || showNav) Modifier else Modifier.navigationBarsPadding()),
-        ) {
-            CompositionLocalProvider(LocalProfile provides profile) {
-                AppNavHost(nav, path, onTopLevel = ::go, onBack = ::back, sectionFrom = from.value)
+    val haze = remember { HazeState() }
+    val density = LocalDensity.current
+    var hidden by remember(entry, showNav) { mutableStateOf(false) }
+    val scroll = remember(entry, showNav, density) {
+        object : NestedScrollConnection {
+            private var distance = 0f
+            private val threshold = with(density) { 24.dp.toPx() }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0f) {
+                    hidden = false
+                    distance = 0f
+                } else if (source == NestedScrollSource.UserInput && consumed.y != 0f) {
+                    if (distance * consumed.y < 0) distance = 0f
+                    distance += consumed.y
+                    if (kotlin.math.abs(distance) >= threshold) {
+                        hidden = distance < 0f
+                        distance = 0f
+                    }
+                }
+                return Offset.Zero
             }
-            UploadProgressModal(Modifier.align(Alignment.BottomCenter))
         }
-        if (showNav) BottomBar(active = tabFor(path), onSelect = ::go)
+    }
+    val inset = if (showNav) BottomBarHeight else 0.dp
+    Column(Modifier.fillMaxSize().background(BsColors.Background)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            val backdrop = if (showNav) Modifier.nestedScroll(scroll).hazeSource(haze) else Modifier
+            Box(Modifier.fillMaxSize().then(backdrop)) {
+                CompositionLocalProvider(LocalProfile provides profile, LocalBottomBarInset provides inset) {
+                    PhotoTransitions {
+                        AppNavHost(nav, path, onTopLevel = ::go, onBack = ::back, sectionFrom = from.value)
+                    }
+                }
+            }
+            if (path != Routes.CAMERA) {
+                UploadProgressModal(Modifier.align(Alignment.BottomCenter).padding(bottom = inset))
+            }
+            if (showNav) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !hidden,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically(spring(dampingRatio = 0.9f, stiffness = 450f)) { it } + fadeIn(),
+                    exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(180)),
+                ) {
+                    BottomBar(active = tabFor(path), haze = haze, onSelect = ::go)
+                }
+            }
+        }
         // One bar for the whole app: selection actions replace the nav while anything is picked
         if (selecting) SelectionActionBar(
             path = if (inViewer) from.value else path,
@@ -201,68 +236,77 @@ fun AppShell() {
     }
 }
 
-/**
- * Height a bar overlaying the bottom of the page covers; scrolling content pads by it. Always 0
- * now that the nav docks below the page instead of floating over it.
- */
+/** Stable end padding keeps the final item reachable without shifting content during scroll. */
 val LocalBottomBarInset = staticCompositionLocalOf { 0.dp }
 
-/** The indicator's leading edge accelerates first, then the trailing edge catches up. */
+private val BottomBarHeight = 70.dp
+
+/** Slide a fixed circle between equally spaced tab centres. */
 @Composable
-private fun BottomBar(active: String, onSelect: (String) -> Unit) {
+private fun BottomBar(active: String, haze: HazeState, onSelect: (String) -> Unit) {
     val activeIndex = TABS.indexOfFirst { it.route == active }.coerceAtLeast(0)
-    val indicator = updateTransition(targetState = activeIndex, label = "Bottom bar indicator")
-    val startEdge by indicator.animateFloat(
-        transitionSpec = {
-            spring(dampingRatio = 0.78f, stiffness = if (targetState < initialState) 720f else 420f)
-        },
-        label = "Indicator start edge",
-    ) { it + 0.1f }
-    val endEdge by indicator.animateFloat(
-        transitionSpec = {
-            spring(dampingRatio = 0.78f, stiffness = if (targetState > initialState) 720f else 420f)
-        },
-        label = "Indicator end edge",
-    ) { it + 0.9f }
+    val position by animateFloatAsState(
+        activeIndex.toFloat(), spring(dampingRatio = 0.9f, stiffness = 420f), label = "tabPosition",
+    )
 
     Row(
         Modifier
+            .widthIn(max = 250.dp)
             .fillMaxWidth()
-            .background(BsColors.Background)
-            .drawBehind { drawLine(BsColors.Border, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
-            .navigationBarsPadding()
-            .height(64.dp)
+            .height(BottomBarHeight)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(BsShapes.Full)
+            .hazeEffect(haze) {
+                backgroundColor = BsColors.Background
+                blurRadius = 24.dp
+                noiseFactor = 0.035f
+                tints = listOf(HazeTint(BsColors.Surface.copy(alpha = 0.78f)))
+            }
+            .border(1.dp, BsColors.Foreground.copy(alpha = 0.14f), BsShapes.Full)
+            .padding(5.dp)
             .drawBehind {
-                val tabWidth = size.width / TABS.size
-                val widthInTabs = (endEdge - startEdge).coerceIn(0.64f, 1.55f)
-                val width = tabWidth * widthInTabs
-                val height = (52f - (widthInTabs - 0.8f) * 12f).dp.toPx()
-                val center = (startEdge + endEdge) * 0.5f * tabWidth
-                val physicalCenter = if (layoutDirection == LayoutDirection.Rtl) size.width - center else center
-                val left = (physicalCenter - width / 2f).coerceIn(0f, size.width - width)
-                drawRoundRect(
-                    color = BsColors.SurfaceActive.copy(alpha = 0.65f),
-                    topLeft = Offset(left, (size.height - height) / 2f),
-                    size = Size(width, height),
-                    cornerRadius = CornerRadius(height / 2f),
+                val radius = size.height / 2f
+                val fraction = (position / TABS.lastIndex).coerceIn(0f, 1f)
+                val x = radius + (size.width - size.height) * fraction
+                drawCircle(
+                    color = BsColors.Foreground.copy(alpha = 0.16f),
+                    radius = radius,
+                    center = Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - x else x, radius),
                 )
             }
             .selectableGroup(),
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         TABS.forEach { tab ->
+            val interaction = remember { MutableInteractionSource() }
             val selected = tab.route == active
-            val tint by animateColorAsState(if (selected) BsColors.Foreground else BsColors.Muted, BsMotion.fast(), label = "tabTint")
-            Column(
-                Modifier.weight(1f).fillMaxHeight().selectable(
-                    selected = selected,
-                    role = Role.Tab,
-                    onClick = { if (!selected) onSelect(tab.route) },
-                ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            val lift by animateFloatAsState(
+                if (selected) 1f else 0f,
+                spring(dampingRatio = 0.72f, stiffness = 480f),
+                label = "tabLift",
+            )
+            val tint by animateColorAsState(if (selected) BsColors.Foreground else BsColors.Muted, BsMotion.spec(), label = "tabTint")
+            Box(
+                Modifier
+                    .width(48.dp)
+                    .fillMaxHeight()
+                    .semantics { contentDescription = tab.label }
+                    .pressScale(interaction)
+                    .selectable(
+                        selected = selected,
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Tab,
+                        onClick = { onSelect(tab.route) },
+                    ),
+                contentAlignment = Alignment.Center,
             ) {
-                BsIcon(if (selected) tab.activeIcon else tab.icon, size = 24.dp, tint = tint)
-                Text(tab.label, style = BsText.Xs2, color = tint)
+                BsIcon(
+                    tab.icon,
+                    modifier = Modifier.graphicsLayer { scaleX = 1f + 0.06f * lift; scaleY = scaleX },
+                    size = 24.dp,
+                    tint = tint,
+                )
             }
         }
     }
@@ -272,32 +316,27 @@ private fun BottomBar(active: String, onSelect: (String) -> Unit) {
 private fun AppNavHost(nav: NavHostController, path: String, onTopLevel: (String) -> Unit, onBack: () -> Unit, sectionFrom: String) {
     val openPhoto: (String) -> Unit = { nav.navigate(Routes.photo(it)) }
     val api = BigShelfApp.api
-    // The saved Home scroll position needs the same pages and burst grouping when Back recomposes it.
-    val homeFeedView = rememberSaveable { mutableStateOf(false) }
-    val stackHome = !homeFeedView.value
     val userId = AuthStore.user?.id
-    val cache = remember(userId, stackHome) { userId?.let { HomeCache(it, stackHome) } }
+    val cache = remember(userId) { userId?.let(::HomeCache) }
     val homeFeed = rememberPagedPhotos(
-        "home", userId, stackHome, invalidatedBy = setOf("photos"), holdNew = true,
+        "home", userId, invalidatedBy = setOf("photos"), holdNew = true,
         cachedPage = { cache?.read() },
     ) { page, cursor ->
-        val result = api.photos(page, cursor = cursor, people = true, sort = "uploaded", stack = stackHome.takeIf { it })
+        val result = api.photos(page, cursor = cursor, people = true, sort = "uploaded")
         if (page == 1) cache?.save(result)
         result
     }
-    val homeBursts = rememberHomeBursts(active = path == Routes.HOME && homeFeedView.value)
     val collections = rememberGalleryCollections(
         searching = path == Routes.SEARCH,
         homeReady = homeFeed.total != null || homeFeed.isError || path == Routes.ALBUMS || path == Routes.PLACES,
     )
     val people = collections.people
-    val faces = rememberQuery("faces", invalidatedBy = setOf("faces"), active = path == Routes.FACES) { api.faces() }
+    val faces = rememberQuery("faces", invalidatedBy = setOf("faces"), active = path == Routes.PEOPLE) { api.faces() }
     val untagged = rememberQuery("untagged", invalidatedBy = setOf("people"), active = path == Routes.UNTAGGED) { api.untaggedPhotos() }
     val peopleTab: (PeopleTab) -> Unit = { tab ->
         onTopLevel(
             when (tab) {
                 PeopleTab.People -> Routes.PEOPLE
-                PeopleTab.Faces -> Routes.FACES
                 PeopleTab.Untagged -> Routes.UNTAGGED
             },
         )
@@ -305,29 +344,49 @@ private fun AppNavHost(nav: NavHostController, path: String, onTopLevel: (String
     NavHost(
         nav,
         startDestination = Routes.HOME,
-        enterTransition = { fadeIn(BsMotion.spec()) },
-        exitTransition = { fadeOut(BsMotion.fast()) },
+        enterTransition = {
+            if (targetState.destination.route == Routes.PHOTO) fadeIn(tween(300, easing = LinearEasing))
+            else fadeIn(BsMotion.spec())
+        },
+        exitTransition = {
+            if (targetState.destination.route == Routes.PHOTO) fadeOut(tween(300, easing = LinearEasing))
+            else fadeOut(BsMotion.fast())
+        },
         popEnterTransition = { fadeIn(BsMotion.spec()) },
-        popExitTransition = { fadeOut(BsMotion.fast()) },
+        popExitTransition = {
+            if (initialState.destination.route == Routes.PHOTO) fadeOut(tween(300, easing = LinearEasing))
+            else fadeOut(BsMotion.fast())
+        },
     ) {
-        composable(Routes.HOME) {
+        composable(Routes.CAMERA) { CameraScreen(onBack) }
+        photoDestination(Routes.HOME) {
             HomeScreen(
                 feed = homeFeed,
-                events = collections.events.data?.items.orEmpty(),
                 onNavigate = { nav.navigate(it) },
-                burstOf = homeBursts.data.orEmpty(),
-                feedView = homeFeedView.value,
-                onFeedViewChange = { homeFeedView.value = it },
                 onOpenPhoto = openPhoto,
             )
         }
-        profilePage(Routes.MEME_SEARCH, onBack) { MemeSearchScreen(openPhoto, onBack) }
         composable(Routes.LIBRARY) { LibraryScreen(onNavigate = { nav.navigate(it) }) }
         searchGraph(nav, collections, onBack = onBack, openPhoto = openPhoto)
-        composable(Routes.PEOPLE) { PeopleScreen(people, onPerson = { nav.navigate(Routes.person(it)) }, onTab = peopleTab) }
-        composable(Routes.FACES) { FacesScreen(faces, onFace = { nav.navigate(Routes.face(it)) }, onTab = peopleTab, onOpenPhoto = openPhoto) }
-        composable(Routes.UNTAGGED) { UntaggedScreen(untagged, onOpenPhoto = openPhoto, onTab = peopleTab) }
-        composable(Routes.PERSON, arguments = listOf(navArgument("personId") { type = NavType.StringType })) {
+        composable(Routes.PEOPLE) {
+            PeopleScreen(
+                people, faces,
+                onPerson = { nav.navigate(Routes.person(it)) },
+                onFace = { nav.navigate(Routes.face(it)) },
+                onTab = peopleTab,
+            )
+        }
+        composable("faces") {
+            // Previously saved navigation stacks can still contain the former Faces tab.
+            LaunchedEffect(Unit) {
+                nav.navigate(Routes.PEOPLE) {
+                    popUpTo("faces") { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
+        }
+        photoDestination(Routes.UNTAGGED) { UntaggedScreen(untagged, onOpenPhoto = openPhoto, onTab = peopleTab) }
+        photoDestination(Routes.PERSON, arguments = listOf(navArgument("personId") { type = NavType.StringType })) {
             PersonScreen(
                 personId = it.arguments?.getString("personId").orEmpty(),
                 onMerged = { id ->
@@ -339,32 +398,29 @@ private fun AppNavHost(nav: NavHostController, path: String, onTopLevel: (String
                 onOpenPhoto = openPhoto,
             )
         }
-        composable(Routes.FACE, arguments = listOf(navArgument("faceId") { type = NavType.StringType })) {
+        photoDestination(Routes.FACE, arguments = listOf(navArgument("faceId") { type = NavType.StringType })) {
             FacePhotosScreen(
                 faceId = it.arguments?.getString("faceId").orEmpty(),
                 onBack = onBack,
                 onOpenPhoto = openPhoto,
             )
         }
-        composable(Routes.BIN) { BinScreen(onOpenPhoto = openPhoto, onBack = onBack) }
+        photoDestination(Routes.BIN) { BinScreen(onOpenPhoto = openPhoto, onBack = onBack) }
         composable(Routes.ARCHIVE) { ArchiveScreen(onFolder = { nav.navigate(Routes.archiveFolder(it)) }, onBack = onBack) }
-        composable(Routes.ARCHIVE_FOLDER, arguments = listOf(navArgument("folder") { type = NavType.StringType })) {
+        photoDestination(Routes.ARCHIVE_FOLDER, arguments = listOf(navArgument("folder") { type = NavType.StringType })) {
             ArchiveFolderScreen(
                 folder = it.arguments?.getString("folder").orEmpty(),
                 onBack = onBack,
                 onOpenPhoto = openPhoto,
             )
         }
-        composable(Routes.SETTINGS) { SettingsScreen(onBack = onBack) }
+        composable(Routes.SETTINGS) { SettingsScreen(onBack = onBack, onPipelines = { nav.navigate(Routes.PIPELINES) }) }
         composable(Routes.STORAGE) { StorageScreen(onBack = onBack) }
         composable(Routes.SHARING) { SharingScreen(onBack = onBack, onNavigate = { nav.navigate(it) }) }
-        profilePage(Routes.PIPELINES, onBack) { PipelinesScreen(onBack = onBack, onRun = { nav.navigate(Routes.run(it)) }) }
-        composable(Routes.RUN, arguments = listOf(navArgument("runId") { type = NavType.StringType })) {
-            ProfileGate(Routes.PIPELINES, onBack) { RunScreen(runId = it.arguments?.getString("runId").orEmpty(), onBack = onBack) }
-        }
+        composable(Routes.PIPELINES) { PipelinesScreen(onBack = onBack) }
         profilePage(Routes.DUPLICATES, onBack) { DuplicatesScreen(onBack = onBack, onOpenPhoto = openPhoto) }
         profilePage(Routes.ORGANIZE, onBack) { OrganizeScreen(onBack = onBack, onOpenPhoto = openPhoto) }
-        composable(Routes.PHOTO, arguments = listOf(navArgument("photoId") { type = NavType.StringType })) {
+        photoDestination(Routes.PHOTO, arguments = listOf(navArgument("photoId") { type = NavType.StringType })) {
             PhotoScreen(
                 photoId = it.arguments?.getString("photoId").orEmpty(),
                 onBack = { if (!nav.popBackStack()) onTopLevel(sectionFrom) },
@@ -376,12 +432,11 @@ private fun AppNavHost(nav: NavHostController, path: String, onTopLevel: (String
         }
         profilePage(Routes.RATING, onBack) { RatingScreen(onBack = onBack, onOpenPhoto = openPhoto) }
         profilePage(Routes.SWIPE, onBack) { SwipeScreen(onBack = onBack) }
-        profilePage(Routes.COMPOSER, onBack) { ComposerScreen(onBack = onBack, onOpenPhoto = openPhoto) }
     }
 }
 
 private fun androidx.navigation.NavGraphBuilder.profilePage(route: String, onBack: () -> Unit, content: @Composable () -> Unit) {
-    composable(route) { ProfileGate(route, onBack, content) }
+    photoDestination(route) { ProfileGate(route, onBack, content) }
 }
 
 @Composable

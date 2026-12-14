@@ -353,8 +353,12 @@ class Api(context: Context, val baseUrl: String) {
     suspend fun photosByColor(color: String, page: Int) =
         get("/api/v1/photos/by-color", PhotoPage.serializer(), mapOf("color" to color, "page" to page, "size" to PAGE_SIZE))
 
-    suspend fun searchPhotos(q: String) =
-        get("/api/v1/photos/search", PhotoPage.serializer(), mapOf("q" to q)).items
+    suspend fun searchPhotos(q: String, scope: String? = null) =
+        get(
+            "/api/v1/photos/search",
+            PhotoPage.serializer(),
+            mapOf("q" to q.ifBlank { null }, "scope" to scope),
+        ).items
 
     suspend fun photo(id: String) = get("/api/v1/photos/$id", Photo.serializer())
 
@@ -507,23 +511,6 @@ class Api(context: Context, val baseUrl: String) {
     suspend fun photoFaceAction(photoId: String, faceIndex: Int, action: String) =
         send("POST", "/api/v1/photos/$photoId/faces/$faceIndex/$action", PhotoFaceResult.serializer())
 
-    // ---------- Composer ----------
-
-    suspend fun composerSet(includeAi: Boolean, personId: String?): ComposerSet {
-        val options = mapOf("include_ai" to includeAi, "person_id" to personId)
-        val (text, headers) = callWithHeaders("GET", "/api/v1/composer", options)
-        return ComposerSet(
-            images = json.decodeFromString(ListSerializer(ComposerImage.serializer()), text),
-            personId = headers["x-person-id"],
-            personName = headers["x-person-name"]?.let { java.net.URLDecoder.decode(it, "UTF-8") },
-        )
-    }
-
-    /** Never show this person in Composer again (undone from Settings). */
-    suspend fun skipPerson(personId: String) = sendUnit("POST", "/api/v1/cluster/skip/$personId")
-
-    suspend fun unskipPerson(personId: String) = sendUnit("DELETE", "/api/v1/cluster/skip/$personId")
-
     // ---------- Editing ----------
 
     /** Cuts the photo to [box] in place (the original is overwritten and reprocessed). */
@@ -601,6 +588,11 @@ class Api(context: Context, val baseUrl: String) {
     /** Move inside [parentId]; null moves it to the top level. */
     suspend fun moveAlbum(id: String, parentId: String?) =
         send("PATCH", "/api/v1/albums/$id", AlbumListItem.serializer(), buildJsonObject { put("parent_id", parentId) })
+
+    suspend fun mergeAlbums(sourceId: String, targetId: String) = sendUnit(
+        "POST", "/api/v1/albums/$sourceId/merge",
+        buildJsonObject { put("target_album_id", targetId) },
+    )
 
     suspend fun deleteAlbum(id: String) = sendUnit("DELETE", "/api/v1/albums/$id")
 

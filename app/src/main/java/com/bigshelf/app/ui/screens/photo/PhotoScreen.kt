@@ -112,6 +112,7 @@ import com.bigshelf.app.ui.components.Spinner
 import com.bigshelf.app.ui.components.bsClickable
 import com.bigshelf.app.ui.components.toast
 import com.bigshelf.app.ui.photos.FaceTile
+import com.bigshelf.app.ui.photos.photoBounds
 import com.bigshelf.app.ui.theme.BsColors
 import com.bigshelf.app.ui.theme.BsIcons
 import com.bigshelf.app.ui.theme.BsShapes
@@ -171,9 +172,10 @@ fun PhotoScreen(
     val videos = remember { mutableStateMapOf<String, VideoState>() }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
+        val pagePhoto = list[pager.currentPage]
         HorizontalPager(
             pager,
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().then(if (pagePhoto.isVideo) Modifier else Modifier.photoBounds(pagePhoto.id, preview = true)),
             key = { list[it].id },
             userScrollEnabled = !zoomed && croppingId == null,
         ) { page ->
@@ -426,7 +428,9 @@ private fun PhotoPage(
                     if (thumbnail != null && !originalLoaded) {
                         AsyncImage(
                             remember(context, thumbnail) {
-                                ImageRequest.Builder(context).data(api.mediaUrl(thumbnail)).crossfade(false).build()
+                                ImageRequest.Builder(context).data(api.mediaUrl(thumbnail))
+                                    .placeholderMemoryCacheKey(api.mediaUrl(thumbnail)?.substringBefore('?'))
+                                    .crossfade(false).build()
                             },
                             if (shown.isVideo) null else name,
                             Modifier.fillMaxSize(),
@@ -456,7 +460,7 @@ private fun PhotoPage(
 }
 
 /**
- * Back button, the photo's name/date and the ⋮ options over a black-to-clear scrim.
+ * Back button, the photo's date and the ⋮ options over a black-to-clear scrim.
  * [options] draws the dropdown, given whether it's open and how to close it.
  */
 @Composable
@@ -472,18 +476,11 @@ private fun TopBar(image: Photo?, onBack: () -> Unit, options: (@Composable (Boo
         Box(Modifier.size(48.dp).clip(BsShapes.Full).bsClickable(onClick = onBack), contentAlignment = Alignment.Center) {
             BsIcon(BsIcons.ArrowLeft, size = 24.dp, tint = BsColors.Foreground, contentDescription = "Back")
         }
-        if (image != null) {
-            Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f)) {
+            if (image != null) {
                 formatDate(image.takenAt ?: image.createdAt)?.let {
                     Text(it, style = BsText.Sm.copy(fontWeight = BsWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(
-                    image.title ?: image.filename,
-                    style = BsText.Xs,
-                    color = BsColors.Muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
         if (options != null) {
@@ -560,8 +557,8 @@ private fun ActionBar(
     ) {
         val cell = Modifier.weight(1f)
         Action(
-            if (image.isFavorite) BsIcons.HeartFill else BsIcons.Heart,
-            "Favourite",
+            BsIcons.Heart,
+            if (image.isFavorite) "Remove from favourites" else "Add to favourites",
             onClick = {
                 act("favorite", "Failed to update favourite") {
                     onChanged(api.setFavorite(image.id, !image.isFavorite))
@@ -570,6 +567,7 @@ private fun ActionBar(
             },
             modifier = cell,
             loading = busy == "favorite",
+            tint = if (image.isFavorite) BsColors.Favorite else BsColors.Foreground,
         )
         Action(BsIcons.Info, "Info", onClick = onInfo, modifier = cell)
         Action(
@@ -652,7 +650,7 @@ private fun PhotoOptionsMenu(
         }
         // Photos detected as AI (metadata, filename, size) can't be unmarked, so no item
         if (!detectedAi) {
-            Item(if (image.isAiImage) BsIcons.FlowerTulipFill else BsIcons.FlowerTulip, if (unmarkable) "Unmark AI" else "Mark as AI") {
+            Item(BsIcons.FlowerTulip, if (unmarkable) "Unmark AI" else "Mark as AI") {
                 act("Failed to update AI mark") {
                     onChanged(api.markAi(image.id, !unmarkable))
                     PhotoEvents.invalidate("photos")

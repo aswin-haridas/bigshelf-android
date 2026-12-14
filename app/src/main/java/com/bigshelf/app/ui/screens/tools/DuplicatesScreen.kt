@@ -1,5 +1,9 @@
 package com.bigshelf.app.ui.screens.tools
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.bigshelf.app.ui.screens.explore.BurstsScreen
+import com.bigshelf.app.ui.screens.explore.Chip
 import com.bigshelf.app.ui.components.ShinyText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
@@ -81,6 +85,13 @@ fun DuplicatesScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
     val undone = remember { mutableStateListOf<DuplicateGroup>() }
     val history = remember { mutableStateListOf<Decision>() }
     var clearing by remember { mutableStateOf(false) }
+
+    var showBestShots by rememberSaveable { mutableStateOf(false) }
+    if (showBestShots) {
+        BackHandler { showBestShots = false }
+        BurstsScreen(onBack = { showBestShots = false }, onOpenPhoto = onOpenPhoto)
+        return
+    }
 
     val server = data?.groups.orEmpty()
     val undoneKeys = undone.map { it.key }.toSet()
@@ -170,6 +181,10 @@ fun DuplicatesScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
                     }
                 },
             )
+        }
+
+        Box(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp)) {
+            Chip("Best shots", onClick = { showBestShots = true }, icon = BsIcons.Sparkle)
         }
 
         when {
@@ -265,7 +280,7 @@ private fun ScoreBadge(photo: Photo, modifier: Modifier = Modifier) {
     ) {
         if (q != null) {
             if (q.best) {
-                BsIcon(BsIcons.StarFill, size = 12.dp, tint = BsColors.Success)
+                BsIcon(BsIcons.Star, size = 12.dp, tint = BsColors.Success)
                 Text("Best", style = BsText.Xs2.copy(fontWeight = BsWeight.Medium), color = BsColors.Success)
             }
             Text("${q.score.toInt()}", style = BsText.Xs2.copy(fontFamily = MonoFamily), color = if (q.best) BsColors.Success else BsColors.Muted)

@@ -115,18 +115,12 @@ fun LibraryScreen(onNavigate: (String) -> Unit) {
             if (canOpen(profile, Routes.ORGANIZE)) Group("Tidy up") {
                 if (canOpen(profile, Routes.SWIPE)) LibraryRow("Swipe", BsIcons.Heart, onClick = { onNavigate(Routes.SWIPE) })
                 LibraryRow("Organize", BsIcons.Funnel, divider = true, onClick = { onNavigate(Routes.ORGANIZE) })
-                LibraryRow("Duplicates", BsIcons.Images, divider = true, onClick = { onNavigate(Routes.DUPLICATES) })
+                LibraryRow("Duplicates", BsIcons.Copy, divider = true, onClick = { onNavigate(Routes.DUPLICATES) })
                 LibraryRow("Rating", BsIcons.Fire, divider = true, onClick = { onNavigate(Routes.RATING) })
             }
             Group("Your library") {
                 LibraryRow("Albums", BsIcons.Stack, onClick = { onNavigate(Routes.ALBUMS) })
-                if (canOpen(profile, Routes.MEME_SEARCH)) {
-                    LibraryRow("Meme search", BsIcons.MagnifyingGlass, divider = true, onClick = { onNavigate(Routes.MEME_SEARCH) })
-                }
-                if (canOpen(profile, Routes.COMPOSER)) {
-                    LibraryRow("Composer", BsIcons.Sparkle, divider = true, onClick = { onNavigate(Routes.COMPOSER) })
-                }
-                LibraryRow("Sharing", BsIcons.ShareNetwork, divider = true, onClick = { onNavigate(Routes.SHARING) })
+                LibraryRow("Sharing", BsIcons.PaperPlaneTilt, divider = true, onClick = { onNavigate(Routes.SHARING) })
                 LibraryRow("Archive", BsIcons.Archive, divider = true, onClick = { onNavigate(Routes.ARCHIVE) })
                 LibraryRow("Bin", BsIcons.Trash, divider = true, onClick = { onNavigate(Routes.BIN) })
             }
@@ -135,11 +129,7 @@ fun LibraryScreen(onNavigate: (String) -> Unit) {
                 LibraryRow("Upload photos", BsIcons.UploadSimple, divider = true, caret = false, onClick = upload)
             }
             Group {
-                val showPipelines = canOpen(profile, Routes.PIPELINES)
-                if (showPipelines) {
-                    LibraryRow("Pipelines", BsIcons.FlowArrow, onClick = { onNavigate(Routes.PIPELINES) })
-                }
-                LibraryRow("Settings", BsIcons.Gear, divider = showPipelines, onClick = { onNavigate(Routes.SETTINGS) })
+                LibraryRow("Settings", BsIcons.Gear, onClick = { onNavigate(Routes.SETTINGS) })
                 LibraryRow("Log out", BsIcons.SignOut, divider = true, color = BsColors.Danger, caret = false, onClick = {
                     scope.launch { AuthStore.logout() }
                 })

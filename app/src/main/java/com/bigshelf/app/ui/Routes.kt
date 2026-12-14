@@ -4,11 +4,10 @@ import android.net.Uri
 
 /** Route strings - same paths as the web router where it makes sense. */
 object Routes {
-    const val MEME_SEARCH = "meme-search"
+    const val CAMERA = "camera"
     const val HOME = "home"
     const val LIBRARY = "library"
     const val PEOPLE = "people"
-    const val FACES = "faces"
     const val UNTAGGED = "people/untagged"
     const val PERSON = "people/{personId}"
     const val FACE = "faces/{faceId}"
@@ -19,15 +18,13 @@ object Routes {
     const val STORAGE = "storage"
     const val SHARING = "sharing"
     const val PIPELINES = "pipelines"
-    const val RUN = "pipelines/runs/{runId}"
     const val DUPLICATES = "duplicates"
     const val ORGANIZE = "organize"
     const val PHOTO = "photos/{photoId}"
-    const val COMPOSER = "composer"
     const val RATING = "rating"
     const val SWIPE = "swipe"
 
-    // Search tab: albums, places and the map, events, colours, bursts, unorganized
+    // Search tab: albums, places and the map, events, colours, unorganized
     const val SEARCH = "search"
     const val ALBUMS = "albums"
     const val ALBUM = "albums/{albumId}"
@@ -35,7 +32,6 @@ object Routes {
     const val MAP = "map?lat={lat}&lon={lon}"
     const val EVENTS = "events"
     const val COLOR = "colors/{color}"
-    const val BURSTS = "bursts"
     const val TAG = "tags/{tag}"
     // Photos matching a smart filter (a place, a map cluster, an event, unorganized)
     const val FILTERED = "filtered?title={title}&from={from}&to={to}&bbox={bbox}&unorganized={unorganized}"
@@ -44,7 +40,6 @@ object Routes {
     fun face(id: String) = "faces/$id"
     fun photo(id: String) = "photos/$id"
     fun archiveFolder(id: String) = "archive/folder?id=${Uri.encode(id)}"
-    fun run(id: String) = "pipelines/runs/$id"
     fun album(id: String) = "albums/$id"
     fun color(name: String) = "colors/$name"
     fun tag(name: String) = "tags/${Uri.encode(name)}"

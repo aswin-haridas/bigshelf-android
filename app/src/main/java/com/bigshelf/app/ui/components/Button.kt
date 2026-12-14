@@ -80,7 +80,6 @@ fun BsButton(
             .alpha(if (enabled) 1f else 0.4f)
             .clip(shape)
             .background(bg)
-            .bsFocusIndicator(interaction, shape)
             .clickable(interaction, indication = null, enabled = clickable, role = Role.Button, onClick = onClick)
             .heightIn(min = 48.dp)
             .padding(contentPadding),
@@ -114,6 +113,7 @@ fun BsIconButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     tint: Color? = null,
+    iconSize: Dp = 20.dp,
 ) {
     Box(
         modifier = modifier
@@ -127,6 +127,6 @@ fun BsIconButton(
     ) {
         val color = tint ?: BsColors.Foreground
         if (loading) Spinner(size = 20.dp, tint = color)
-        else BsIcon(icon, size = 20.dp, tint = color)
+        else BsIcon(icon, size = iconSize, tint = color)
     }
 }

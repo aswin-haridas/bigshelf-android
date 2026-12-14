@@ -62,6 +62,7 @@ fun ImageCard(
     onClick: () -> Unit,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    imageModifier: Modifier = Modifier,
     // null: the caller sizes the tile (the tall tiles of the explore mosaic)
     aspectRatio: Float? = 3f / 4f,
 ) {
@@ -97,7 +98,7 @@ fun ImageCard(
                 model = BigShelfApp.api.mediaUrl(src),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = imageModifier.fillMaxSize(),
                 onSuccess = { loaded = true },
                 onError = { loaded = true },
             )
@@ -107,7 +108,7 @@ fun ImageCard(
         }
         if (photo.isVideo) {
             BsIcon(
-                BsIcons.PlayFill,
+                BsIcons.Play,
                 Modifier.align(Alignment.BottomStart).padding(8.dp),
                 size = 20.dp,
                 tint = Color.White.copy(alpha = 0.9f),
@@ -125,7 +126,7 @@ fun ImageCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                BsIcon(BsIcons.StackFill, size = 12.dp, tint = BsColors.Foreground)
+                BsIcon(BsIcons.Stack, size = 12.dp, tint = BsColors.Foreground)
                 Text("$stack", style = BsText.Xs2, color = BsColors.Foreground)
             }
         }

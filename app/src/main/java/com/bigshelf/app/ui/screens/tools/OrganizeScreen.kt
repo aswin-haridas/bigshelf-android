@@ -323,7 +323,7 @@ private fun OrganizePrompt(prompt: ReviewPrompt, review: OrganizeReviewModel, on
                 { review.answer(true) }, Modifier.weight(1f).heightIn(min = 48.dp),
                 variant = ButtonVariant.Secondary, enabled = !review.saving,
             ) {
-                BsIcon(BsIcons.CheckCircleFill, size = 16.dp, tint = BsColors.Success)
+                BsIcon(BsIcons.CheckCircle, size = 16.dp, tint = BsColors.Success)
                 Text("Yes")
             }
             BsButton(

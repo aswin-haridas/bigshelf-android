@@ -6,7 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,7 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -82,7 +82,7 @@ fun Toaster(modifier: Modifier = Modifier) {
                 LaunchedEffect(accessibility) {
                     val timeout = if (item.action != null) 6000L else 4000L
                     delay(accessibility?.calculateRecommendedTimeoutMillis(
-                        timeout, containsIcons = true, containsText = true, containsControls = true,
+                        timeout, containsIcons = true, containsText = true, containsControls = item.action != null,
                     ) ?: timeout)
                     toast.dismiss(item.id)
                 }
@@ -90,24 +90,31 @@ fun Toaster(modifier: Modifier = Modifier) {
                 AnimatedVisibility(visible, enter = fadeIn(BsMotion.spec()) + slideInVertically(BsMotion.spec()) { -it }, exit = fadeOut(BsMotion.fast())) {
                     Row(
                         Modifier
-                            .widthIn(max = 320.dp)
-                            .shadow(6.dp, BsShapes.Lg, ambientColor = Color.Black.copy(alpha = 0.1f))
-                            .clip(BsShapes.Lg)
-                            .background(BsColors.Surface)
-                            .border(1.dp, BsColors.ControlBorder, BsShapes.Lg)
-                            .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+                            .widthIn(max = 360.dp)
+                            .heightIn(min = 48.dp)
+                            .shadow(8.dp, BsShapes.Xl)
+                            .clip(BsShapes.Xl)
+                            .background(BsColors.SurfaceHover)
+                            .semantics {
+                                dismiss {
+                                    toast.dismiss(item.id)
+                                    true
+                                }
+                            }
+                            .padding(start = 16.dp, end = if (item.action == null) 16.dp else 4.dp,
+                                top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        val icon = when (item.kind) {
-                            toast.Kind.Success -> BsIcons.CheckCircleFill
-                            toast.Kind.Error -> BsIcons.WarningCircleFill
-                            toast.Kind.Info -> BsIcons.InfoFill
+                        val (icon, tint) = when (item.kind) {
+                            toast.Kind.Success -> BsIcons.CheckCircle to BsColors.Success
+                            toast.Kind.Error -> BsIcons.WarningCircle to BsColors.Danger
+                            toast.Kind.Info -> BsIcons.Info to BsColors.Info
                         }
-                        BsIcon(icon, size = 16.dp, tint = BsColors.Foreground)
+                        BsIcon(icon, size = 20.dp, tint = tint)
                         Text(
                             item.text,
-                            Modifier.weight(1f, fill = item.action != null),
+                            Modifier.weight(1f, fill = false).padding(vertical = 8.dp),
                             color = BsColors.Foreground,
                             fontSize = 14.sp,
                             lineHeight = 20.sp,
@@ -119,10 +126,10 @@ fun Toaster(modifier: Modifier = Modifier) {
                                     toast.dismiss(item.id)
                                     onAction()
                                 },
-                                variant = ButtonVariant.Ghost,
+                                variant = ButtonVariant.Secondary,
+                                shape = BsShapes.Full,
                             ) { Text(label) }
                         }
-                        BsIconButton(BsIcons.X, "Dismiss notification", onClick = { toast.dismiss(item.id) })
                     }
                 }
             }

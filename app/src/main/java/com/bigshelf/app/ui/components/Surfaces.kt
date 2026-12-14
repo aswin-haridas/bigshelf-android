@@ -75,7 +75,6 @@ fun <T> BsTabs(tabs: List<TabItem<T>>, active: T, onChange: (T) -> Unit, modifie
                     .heightIn(min = 48.dp)
                     .clip(BsShapes.Full)
                     .background(bg)
-                    .bsFocusIndicator(interaction, BsShapes.Full)
                     .selectable(selected, interaction, LocalIndication.current, role = Role.Tab, onClick = { onChange(tab.id) })
                     .padding(horizontal = 4.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,

@@ -4,6 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,7 +48,13 @@ fun BigShelfRoot(onReady: () -> Unit) {
     }
     LaunchedEffect(Unit) { BigShelfApp.api.sessionExpired.collect { AuthStore.onSessionEnded() } }
 
-    Box(Modifier.fillMaxSize().background(BsColors.Background)) {
+    Box(
+        Modifier.fillMaxSize()
+            .background(BsColors.Background)
+            .safeDrawingPadding()
+            .padding(top = 16.dp, bottom = 8.dp)
+            .clipToBounds(),
+    ) {
         when {
             !checked -> Column {
                 PageHeader("Photos")

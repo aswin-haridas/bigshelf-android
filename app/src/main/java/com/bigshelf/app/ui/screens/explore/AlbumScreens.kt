@@ -2,6 +2,7 @@ package com.bigshelf.app.ui.screens.explore
 
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import com.bigshelf.app.ui.shell.LocalBottomBarInset
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.border
@@ -31,14 +32,23 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +86,7 @@ import com.bigshelf.app.ui.theme.BsShapes
 import com.bigshelf.app.ui.theme.BsText
 import com.bigshelf.app.ui.theme.BsWeight
 import com.bigshelf.app.ui.theme.Neutral
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalTime
@@ -135,6 +146,7 @@ fun AlbumsScreen(albums: QueryState<List<AlbumListItem>>, onBack: () -> Unit, on
 
 @Composable
 private fun AlbumGrid(albums: List<AlbumListItem>, onOpen: (AlbumListItem) -> Unit) {
+    val drag = remember { AlbumDrag() }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(150.dp),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp + LocalBottomBarInset.current),
@@ -142,7 +154,124 @@ private fun AlbumGrid(albums: List<AlbumListItem>, onOpen: (AlbumListItem) -> Un
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         items(albums, key = { it.id }) { album ->
-            CoverCard(album.title, albumSubtitle(album), album.coverPhoto, onClick = { onOpen(album) }, icon = BsIcons.Stack)
+            DraggableAlbumCard(album, albums, drag, onOpen = { onOpen(album) })
+        }
+    }
+    AlbumDropModal(drag)
+
+}
+
+private data class AlbumDrop(val source: AlbumListItem, val target: AlbumListItem)
+
+private class AlbumDrag {
+    val bounds = mutableMapOf<String, Rect>()
+    var sourceId by mutableStateOf<String?>(null)
+    var targetId by mutableStateOf<String?>(null)
+    var drop by mutableStateOf<AlbumDrop?>(null)
+
+    fun reset() {
+        sourceId = null
+        targetId = null
+    }
+}
+
+@Composable
+private fun DraggableAlbumCard(
+    album: AlbumListItem,
+    albums: List<AlbumListItem>,
+    drag: AlbumDrag,
+    modifier: Modifier = Modifier,
+    onOpen: () -> Unit,
+) {
+    val id = album.id
+    val canManage = album.ownerId == null || album.ownerId == AuthStore.user?.id
+    val targets by rememberUpdatedState(albums.filter {
+        it.id != id && (it.ownerId == null || it.ownerId == AuthStore.user?.id)
+    }.associateBy { it.id })
+    val source by rememberUpdatedState(album)
+    var origin by remember(id) { mutableStateOf(Offset.Zero) }
+    DisposableEffect(id, drag) {
+        onDispose {
+            drag.bounds.remove(id)
+            if (drag.sourceId == id) drag.reset()
+        }
+    }
+    val gesture = if (canManage) Modifier.pointerInput(id, drag) {
+        detectDragGesturesAfterLongPress(
+            onDragStart = {
+                drag.sourceId = id
+                drag.targetId = null
+            },
+            onDrag = { change, _ ->
+                change.consume()
+                val point = origin + change.position
+                drag.targetId = targets.keys.firstOrNull { key -> drag.bounds[key]?.contains(point) == true }
+            },
+            onDragEnd = {
+                val target = targets[drag.targetId]
+                if (target != null && drag.sourceId == id) drag.drop = AlbumDrop(source, target)
+                drag.reset()
+            },
+            onDragCancel = drag::reset,
+        )
+    } else Modifier
+
+    val highlighted = drag.targetId == id
+    CoverCard(
+        album.title,
+        albumSubtitle(album),
+        album.coverPhoto,
+        onClick = onOpen,
+        modifier = modifier
+            .onGloballyPositioned {
+                origin = it.positionInRoot()
+                drag.bounds[id] = it.boundsInRoot()
+            }
+            .then(gesture)
+            .alpha(if (drag.sourceId == id) 0.55f else 1f)
+            .then(if (highlighted) Modifier.border(2.dp, BsColors.BorderFocus, BsShapes.Xl) else Modifier),
+        icon = BsIcons.Stack,
+    )
+}
+
+@Composable
+private fun AlbumDropModal(drag: AlbumDrag) {
+    val drop = drag.drop ?: return
+    val scope = rememberCoroutineScope()
+    var saving by remember(drop) { mutableStateOf(false) }
+    fun submit(merge: Boolean) {
+        if (saving) return
+        saving = true
+        scope.launch {
+            try {
+                if (merge) BigShelfApp.api.mergeAlbums(drop.source.id, drop.target.id)
+                else BigShelfApp.api.moveAlbum(drop.source.id, drop.target.id)
+                PhotoEvents.invalidate("albums", "photos")
+                drag.drop = null
+                toast.success(if (merge) "Albums merged" else "Moved into ${drop.target.title}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast.error(e.userMessage(if (merge) "Couldn't merge albums" else "Couldn't move album"))
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    BsModal(
+        title = "Organize albums",
+        onClose = { if (!saving) drag.drop = null },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Move “${drop.source.title}” into “${drop.target.title}” as a sub-album, or merge its photos and sub-albums into the destination and remove the original album.", style = BsText.Sm)
+            BsButton(onClick = { submit(false) }, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
+                Text("Move inside")
+            }
+            BsButton(
+                onClick = { submit(true) }, enabled = !saving,
+                modifier = Modifier.fillMaxWidth(), variant = ButtonVariant.Secondary,
+            ) { Text("Merge albums") }
         }
     }
 }
@@ -165,6 +294,7 @@ fun AlbumScreen(albumId: String, onBack: () -> Unit, onNavigate: (String) -> Uni
     // Shared with you: you can add and upload photos, but the album itself is the owner's
     val owned = album.data?.ownerId.let { it == null || it == AuthStore.user?.id }
     val upload = rememberUploadPicker(albumId)
+    val childDrag = remember(albumId) { AlbumDrag() }
 
     Column(Modifier.fillMaxSize()) {
         PageHeader(
@@ -218,7 +348,9 @@ fun AlbumScreen(albumId: String, onBack: () -> Unit, onNavigate: (String) -> Uni
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(subAlbums, key = { it.id }) { sub ->
-                            CoverCard(sub.title, albumSubtitle(sub), sub.coverPhoto, onClick = { onNavigate(Routes.album(sub.id)) }, Modifier.width(120.dp), icon = BsIcons.Stack)
+                            DraggableAlbumCard(sub, subAlbums, childDrag, Modifier.width(120.dp)) {
+                                onNavigate(Routes.album(sub.id))
+                            }
                         }
                     }
                 }
@@ -226,6 +358,7 @@ fun AlbumScreen(albumId: String, onBack: () -> Unit, onNavigate: (String) -> Uni
         )
     }
 
+    AlbumDropModal(childDrag)
     when (dialog) {
         "slideshow" -> Slideshow(
             feed.photos,

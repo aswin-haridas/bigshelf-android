@@ -12,9 +12,9 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 /** Short-lived, account-specific first page. Only read after session verification. */
-internal class HomeCache(userId: String, stacked: Boolean) {
+internal class HomeCache(userId: String) {
     private val key = MessageDigest.getInstance("SHA-256")
-        .digest("${BigShelfApp.api.baseUrl}|$userId|$stacked".toByteArray())
+        .digest("${BigShelfApp.api.baseUrl}|$userId|false".toByteArray())
         .joinToString("") { "%02x".format(it) }
     private val file = AtomicFile(File(BigShelfApp.instance.cacheDir, "home-$key.json"))
 

@@ -138,7 +138,7 @@ fun VideoSurface(url: String, state: VideoState, isCurrent: Boolean, onTap: () -
                     .bsClickable(onClick = state::toggle),
                 contentAlignment = Alignment.Center,
             ) {
-                BsIcon(BsIcons.PlayFill, size = 32.dp, tint = BsColors.Foreground, contentDescription = "Play")
+                BsIcon(BsIcons.Play, size = 32.dp, tint = BsColors.Foreground, contentDescription = "Play")
             }
         }
     }
@@ -159,7 +159,7 @@ fun VideoControls(state: VideoState, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         ControlButton(
-            if (state.playing) BsIcons.PauseFill else BsIcons.PlayFill,
+            if (state.playing) BsIcons.Pause else BsIcons.Play,
             if (state.playing) "Pause" else "Play",
             state::toggle,
         )

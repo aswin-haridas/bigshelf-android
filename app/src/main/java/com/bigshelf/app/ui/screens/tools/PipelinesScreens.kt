@@ -16,8 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -109,8 +108,8 @@ private fun StatusIcon(status: String, size: Int = 16) {
     when (status) {
         "running" -> Spinner(size = size.dp, tint = BsColors.Info)
         "queued" -> BsIcon(BsIcons.Clock, size = size.dp, tint = BsColors.Muted)
-        "success" -> BsIcon(BsIcons.CheckCircleFill, size = size.dp, tint = BsColors.Success)
-        "failed" -> BsIcon(BsIcons.XCircleFill, size = size.dp, tint = BsColors.Danger)
+        "success" -> BsIcon(BsIcons.CheckCircle, size = size.dp, tint = BsColors.Success)
+        "failed" -> BsIcon(BsIcons.XCircle, size = size.dp, tint = BsColors.Danger)
         else -> BsIcon(BsIcons.Prohibit, size = size.dp, tint = BsColors.MutedFaint)
     }
 }
@@ -182,7 +181,7 @@ private fun PipelineCard(
                 }
             }
             if (onRun != null && !active) {
-                BsIconButton(BsIcons.PlayFill, "Run $name", onClick = onRun, loading = starting, tint = BsColors.Foreground)
+                BsIconButton(BsIcons.Play, "Run $name", onClick = onRun, loading = starting, tint = BsColors.Foreground)
             } else {
                 ProgressRing(
                     progress ?: lastRun?.percent ?: 0,
@@ -193,14 +192,19 @@ private fun PipelineCard(
     }
 }
 
-/** Port of modules/ai/Pipelines.tsx: one card per pipeline plus the face tagging progress. */
+/** Port of modules/ai/Pipelines.tsx: one card per pipeline plus inline run steps and logs on the same screen. */
 @Composable
-fun PipelinesScreen(onBack: () -> Unit, onRun: (String) -> Unit) {
+fun PipelinesScreen(onBack: () -> Unit) {
     val api = BigShelfApp.api
     val scope = rememberCoroutineScope()
     val query = rememberQuery("pipelines", invalidatedBy = setOf("pipelines")) { api.pipelines() }
     val data = query.data
     var starting by remember { mutableStateOf<String?>(null) }
+    var selectedRunId by rememberSaveable { mutableStateOf<String?>(null) }
+    val activeRun = data?.runs?.firstOrNull { it.isActive }
+    LaunchedEffect(activeRun?.id) {
+        if (selectedRunId == null && activeRun != null) selectedRunId = activeRun.id
+    }
 
     val anyActive = data?.runs?.any { it.isActive } == true
     LaunchedEffect(anyActive) {
@@ -238,30 +242,43 @@ fun PipelinesScreen(onBack: () -> Unit, onRun: (String) -> Unit) {
                 items(data.pipelines, key = { it.id }) { p ->
                     // Runs come newest first, so the first match is the latest run
                     val latest = data.runs.firstOrNull { it.pipeline == p.id }
-                    PipelineCard(
-                        name = p.name,
-                        caption = p.description,
-                        lastRun = latest,
-                        onOpen = latest?.let { { onRun(it.id) } },
-                        starting = starting == p.id,
-                        onRun = {
-                            if (starting == null) {
-                                starting = p.id
-                                scope.launch {
-                                    try {
-                                        val run = api.startRun(p.id)
-                                        toast.success(if ((run.queuePosition ?: 0) > 0) "Run queued behind the current one" else "Run started")
-                                        query.refetch()
-                                        onRun(run.id)
-                                    } catch (_: Exception) {
-                                        toast.error("Failed to start pipeline")
-                                    } finally {
-                                        starting = null
+                    val expanded = latest != null && latest.id == selectedRunId
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PipelineCard(
+                            name = p.name,
+                            caption = p.description,
+                            lastRun = latest,
+                            onOpen = latest?.let {
+                                { selectedRunId = if (selectedRunId == it.id) null else it.id }
+                            },
+                            starting = starting == p.id,
+                            onRun = {
+                                if (starting == null) {
+                                    starting = p.id
+                                    scope.launch {
+                                        try {
+                                            val run = api.startRun(p.id)
+                                            toast.success(if ((run.queuePosition ?: 0) > 0) "Run queued behind the current one" else "Run started")
+                                            selectedRunId = run.id
+                                            query.refetch()
+                                        } catch (_: Exception) {
+                                            toast.error("Failed to start pipeline")
+                                        } finally {
+                                            starting = null
+                                        }
                                     }
                                 }
-                            }
-                        },
-                    )
+                            },
+                        )
+                        if (expanded) {
+                            InlineRunLogsPanel(
+                                runId = latest.id,
+                                pipelineName = p.name,
+                                onClose = { selectedRunId = null },
+                                onChanged = { query.refetch() },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -389,34 +406,55 @@ private fun RunHero(run: Run, pipelineName: String) {
     }
 }
 
-/**
- * A single scrolling run summary, with expandable steps and compact activity.
- */
+/** Inline run summary, expandable steps, and live logs inside PipelinesScreen. */
 @Composable
-fun RunScreen(runId: String, onBack: () -> Unit) {
+private fun InlineRunLogsPanel(
+    runId: String,
+    pipelineName: String,
+    onClose: () -> Unit,
+    onChanged: () -> Unit,
+) {
     val api = BigShelfApp.api
     val scope = rememberCoroutineScope()
     val query = rememberQuery("run", runId, invalidatedBy = setOf("pipelines")) { api.run(runId) }
-    val names = rememberQuery("pipelines", invalidatedBy = setOf("pipelines")) { api.pipelines() }
     val run = query.data
     var picked by remember(runId) { mutableStateOf<String?>(null) }
     var cancelling by remember { mutableStateOf(false) }
 
     val active = run?.isActive != false
-    LaunchedEffect(active) {
+    LaunchedEffect(runId, active) {
         while (active) {
             delay(ACTIVE_POLL_MS)
             query.refetch()
         }
     }
 
-    val pipelineName = run?.let { r -> names.data?.pipelines?.firstOrNull { it.id == r.pipeline }?.name ?: r.pipeline } ?: "Run"
-    Column(Modifier.fillMaxSize()) {
-        PageHeader(
-            "Run details",
-            leading = { BsIconButton(BsIcons.ArrowLeft, "Back", onClick = onBack, tint = BsColors.Foreground) },
-        ) {
-            if (run?.isActive == true) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(BsShapes.Xl)
+            .background(BsColors.Surface)
+            .border(1.dp, BsColors.BorderFocus, BsShapes.Xl)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (run == null) {
+            if (query.isLoading) Spinner(Modifier.align(Alignment.CenterHorizontally), size = 16.dp, tint = BsColors.Muted)
+            else Text("Run logs unavailable.", style = BsText.Xs, color = BsColors.Muted)
+            return@Column
+        }
+
+        val steps = stepsOf(run, pipelineName)
+        val step = steps.firstOrNull { it.id == picked }
+        val isStage = run.stages.any { it.id == step?.id }
+        val logs = if (step == null) run.logs else run.logs.filter {
+            it.step == step.id || (isStage && it.step == "run")
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatusPill(run)
+            Text("%,d / %,d".format(run.done + run.failed, run.total), Modifier.weight(1f), style = BsText.Xs.copy(fontFamily = MonoFamily), color = BsColors.Muted)
+            if (run.isActive) {
                 BsButton(
                     onClick = {
                         cancelling = true
@@ -424,6 +462,7 @@ fun RunScreen(runId: String, onBack: () -> Unit) {
                             try {
                                 api.cancelRun(runId)
                                 query.refetch()
+                                onChanged()
                             } catch (_: Exception) {
                                 toast.error("Failed to cancel run")
                             } finally {
@@ -435,94 +474,84 @@ fun RunScreen(runId: String, onBack: () -> Unit) {
                     loading = cancelling,
                 ) { Text("Cancel") }
             }
+            BsButton(onClick = onClose, variant = ButtonVariant.Ghost) { Text("Hide") }
         }
-        if (run == null) {
-            if (query.isLoading) ToolPlaceholder() else EmptyState("Run not found")
-            return@Column
+        BsProgress(run.percent.toFloat(), height = 6.dp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Stat("Done", "%,d".format(run.done), Modifier.weight(1f), if (run.done > 0) BsColors.Success else BsColors.Foreground)
+            Stat("Failed", "%,d".format(run.failed), Modifier.weight(1f), if (run.failed > 0) BsColors.Danger else BsColors.Foreground)
+            Stat("Elapsed", duration(run), Modifier.weight(1f))
+            eta(run)?.let { Stat("Left", "~$it", Modifier.weight(1f), BsColors.Info) }
         }
 
-        val steps = stepsOf(run, pipelineName)
-        val step = steps.firstOrNull { it.id == picked }
-        val isStage = run.stages.any { it.id == step?.id }
-        val logs = if (step == null) run.logs else run.logs.filter {
-            it.step == step.id || (isStage && it.step == "run")
-        }
-        val listState = rememberLazyListState()
-        var previousLogCount by remember(runId, picked) { mutableStateOf(logs.size) }
-        // Follow new output only when already at the end; opening the screen or a step stays put.
-        LaunchedEffect(logs.size, picked) {
-            if (logs.size > previousLogCount && !listState.canScrollForward) {
-                listState.animateScrollToItem(logs.lastIndex + 3)
-            }
-            previousLogCount = logs.size
-        }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            state = listState,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp + LocalBottomBarInset.current),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item(key = "summary") { RunHero(run, pipelineName) }
-            item(key = "steps") {
-                Column(Modifier.padding(top = 8.dp)) {
-                    Text("Steps", style = BsText.Xs.copy(fontWeight = BsWeight.Medium), color = BsColors.Muted)
-                    steps.forEach { s ->
-                        val selected = s.id == step?.id
-                        Column(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(BsShapes.Lg)
-                                .semantics { stateDescription = if (selected) "Expanded" else "Collapsed" }
-                                .background(if (selected) BsColors.Surface else Color.Transparent)
-                                .bsClickable { picked = if (selected) null else s.id }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                StatusIcon(s.status, 16)
-                                Text(s.title, Modifier.weight(1f), style = BsText.Xs, color = if (selected) BsColors.Foreground else BsColors.MutedSoft)
-                                Text(if (selected) "−" else "+", style = BsText.Sm, color = BsColors.Muted)
-                            }
-                            if (selected) s.rows.forEach { (label, value) ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text(label, Modifier.weight(1f), style = BsText.Xs2, color = BsColors.MutedFaint)
-                                    Text(value, Modifier.weight(1f), style = BsText.Xs2, color = BsColors.MutedSoft)
-                                }
-                            }
+        Column {
+            Text("Steps", style = BsText.Xs.copy(fontWeight = BsWeight.Medium), color = BsColors.Muted)
+            steps.forEach { s ->
+                val selected = s.id == step?.id
+                Column(
+                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(BsShapes.Lg)
+                        .semantics { stateDescription = if (selected) "Expanded" else "Collapsed" }
+                        .background(if (selected) BsColors.Background.copy(alpha = 0.4f) else Color.Transparent)
+                        .bsClickable { picked = if (selected) null else s.id }
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatusIcon(s.status, 14)
+                        Text(s.title, Modifier.weight(1f), style = BsText.Xs, color = if (selected) BsColors.Foreground else BsColors.MutedSoft)
+                        Text(if (selected) "−" else "+", style = BsText.Sm, color = BsColors.Muted)
+                    }
+                    if (selected) s.rows.forEach { (label, value) ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(label, Modifier.weight(1f), style = BsText.Xs2, color = BsColors.MutedFaint)
+                            Text(value, Modifier.weight(1f), style = BsText.Xs2, color = BsColors.MutedSoft)
                         }
                     }
                 }
             }
-            item(key = "activity") {
-                if (logs.isNotEmpty()) {
-                    Text(if (step == null) "Activity" else "Activity · ${step.title}", style = BsText.Xs, color = BsColors.Muted)
-                } else {
-                    Text(
-                        when {
-                            step != null -> "No activity for this step yet."
-                            run.status == "queued" -> "Activity will appear when this run starts."
-                            run.isActive -> "Waiting for activity…"
-                            else -> "No activity recorded."
-                        },
-                        style = BsText.Xs2, color = BsColors.MutedFaint,
-                    )
+        }
+
+        Text(if (step == null) "Logs" else "Logs · ${step.title}", style = BsText.Xs.copy(fontWeight = BsWeight.Medium), color = BsColors.Muted)
+        if (logs.isEmpty()) {
+            Text(
+                when {
+                    step != null -> "No activity for this step yet."
+                    run.status == "queued" -> "Activity will appear when this run starts."
+                    run.isActive -> "Waiting for activity…"
+                    else -> "No activity recorded."
+                },
+                style = BsText.Xs2, color = BsColors.MutedFaint,
+            )
+        } else {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(BsShapes.Lg)
+                    .background(BsColors.Background)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                logs.takeLast(120).forEach { line ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            instant(line.timestamp)?.let(LOG_CLOCK::format) ?: "—",
+                            style = BsText.Xs2.copy(fontFamily = MonoFamily),
+                            color = BsColors.MutedFaint,
+                        )
+                        Text(
+                            line.message,
+                            Modifier.weight(1f),
+                            style = BsText.Xs2.copy(fontFamily = MonoFamily),
+                            color = when (line.level) {
+                                "error" -> BsColors.Danger
+                                "warn", "warning" -> BsColors.Warning
+                                else -> BsColors.MutedSoft
+                            },
+                        )
+                    }
                 }
-            }
-            itemsIndexed(logs) { _, line ->
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(instant(line.timestamp)?.let(LOG_CLOCK::format) ?: "—", style = BsText.Xs2.copy(fontFamily = MonoFamily), color = BsColors.MutedFaint)
-                    Text(
-                        line.message,
-                        style = BsText.Xs2.copy(fontFamily = MonoFamily),
-                        color = when (line.level) {
-                            "error" -> BsColors.Danger
-                            "warn", "warning" -> BsColors.Warning
-                            else -> BsColors.MutedSoft
-                        },
-                    )
-                }
-            }
-            item(key = "run-id") {
-                Text("Run #$runId", Modifier.padding(top = 8.dp), style = BsText.Xs2.copy(fontFamily = MonoFamily), color = BsColors.MutedFaint)
             }
         }
+        Text("Run #$runId", style = BsText.Xs2.copy(fontFamily = MonoFamily), color = BsColors.MutedFaint)
     }
 }

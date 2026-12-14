@@ -460,18 +460,6 @@ data class MergeGroupResult(
     val invalidate: List<String> = emptyList(),
 )
 
-// ---------- Composer ----------
-
-@Serializable
-data class ComposerImage(
-    val part: String,
-    @SerialName("photo_id") val photoId: String,
-    val image: String,
-    val confirmed: Boolean = false,
-)
-
-data class ComposerSet(val images: List<ComposerImage>, val personId: String?, val personName: String?)
-
 // ---------- Editing ----------
 
 enum class CropCorner(val left: Boolean, val top: Boolean) {
