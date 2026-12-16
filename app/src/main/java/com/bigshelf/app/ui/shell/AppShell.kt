@@ -431,7 +431,7 @@ private fun AppNavHost(nav: NavHostController, path: String, onTopLevel: (String
             )
         }
         profilePage(Routes.RATING, onBack) { RatingScreen(onBack = onBack, onOpenPhoto = openPhoto) }
-        profilePage(Routes.SWIPE, onBack) { SwipeScreen(onBack = onBack) }
+        profilePage(Routes.SWIPE, onBack) { SwipeScreen(onBack = onBack, onOpenPhoto = openPhoto) }
     }
 }
 

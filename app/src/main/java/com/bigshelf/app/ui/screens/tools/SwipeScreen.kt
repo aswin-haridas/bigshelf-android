@@ -53,6 +53,7 @@ import coil3.request.ImageRequest
 import com.bigshelf.app.BigShelfApp
 import com.bigshelf.app.data.Photo
 import com.bigshelf.app.state.PhotoEvents
+import com.bigshelf.app.state.ViewerList
 import com.bigshelf.app.ui.components.BsButton
 import com.bigshelf.app.ui.components.BsIcon
 import com.bigshelf.app.ui.components.BsIconButton
@@ -112,7 +113,7 @@ private class Swipe(val id: String, val photo: Photo, val verdict: Verdict) {
 }
 
 @Composable
-fun SwipeScreen(onBack: () -> Unit) {
+fun SwipeScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
     val api = BigShelfApp.api
     val personRanks = rememberPersonRanks()
     val scope = rememberCoroutineScope()
@@ -266,7 +267,12 @@ fun SwipeScreen(onBack: () -> Unit) {
                         val cardModifier = if (maxWidth / maxHeight < 3f / 4f) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
                         val card = cardModifier.aspectRatio(3f / 4f, matchHeightConstraintsFirst = maxWidth / maxHeight >= 3f / 4f)
                         next?.let { key(it.id) { SwipeCard(it, card.graphicsLayer { scaleX = 0.95f; scaleY = 0.95f; alpha = 0.6f }) } }
-                        key(current.id) { SwipeCard(current, card, offset.value, lean, showRanks = true, ranks = personRanks) }
+                        key(current.id) {
+                            SwipeCard(current, card, offset.value, lean, showRanks = true, ranks = personRanks, onOpen = {
+                                ViewerList.photos = queue.toList()
+                                onOpenPhoto(current.id)
+                            })
+                        }
                     }
                     if (loadError) LoadError(onRetry = { refill++ })
                     Row(Modifier.fillMaxWidth()) {
@@ -313,6 +319,7 @@ private fun SwipeCard(
     lean: Pair<Verdict, Float>? = null,
     showRanks: Boolean = false,
     ranks: Map<String, Int>? = null,
+    onOpen: (() -> Unit)? = null,
 ) {
     val committed = lean != null && lean.second >= 1f
     val pop by animateFloatAsState(if (committed) 1.15f else 1f, label = "pop")
@@ -333,6 +340,14 @@ private fun SwipeCard(
             modifier = Modifier.fillMaxSize(),
         )
         if (showRanks) PersonRanks(photo, ranks, Modifier.align(Alignment.BottomStart).padding(8.dp))
+        if (onOpen != null) {
+            BsIconButton(
+                BsIcons.ArrowUpRight, "Open ${photo.filename}", onClick = onOpen,
+                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).clip(BsShapes.Full)
+                    .background(Color.Black.copy(alpha = 0.5f)),
+                tint = BsColors.Foreground,
+            )
+        }
         lean?.let { (verdict, progress) ->
             val p = progress.coerceIn(0f, 1f)
             Box(Modifier.fillMaxSize().background(verdict.color.copy(alpha = 0.35f * p)))
