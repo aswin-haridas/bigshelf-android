@@ -1,9 +1,5 @@
 package com.bigshelf.app.ui.screens.tools
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.saveable.rememberSaveable
-import com.bigshelf.app.ui.screens.explore.BurstsScreen
-import com.bigshelf.app.ui.screens.explore.Chip
 import com.bigshelf.app.ui.components.ShinyText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
@@ -65,7 +61,7 @@ private const val WINDOW_SIZE = 10
 // How many decisions Undo can walk back
 private const val UNDO_LIMIT = 3
 
-/** A resolved pair: [binned] is empty for Keep both. [job] settles once the server has it. */
+/** A resolved pair: [binned] is empty for Skip both. [job] settles once the server has it. */
 private class Decision(val group: DuplicateGroup, val binned: List<Photo>, var job: Job? = null)
 
 /**
@@ -86,21 +82,18 @@ fun DuplicatesScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
     val history = remember { mutableStateListOf<Decision>() }
     var clearing by remember { mutableStateOf(false) }
 
-    var showBestShots by rememberSaveable { mutableStateOf(false) }
-    if (showBestShots) {
-        BackHandler { showBestShots = false }
-        BurstsScreen(onBack = { showBestShots = false }, onOpenPhoto = onOpenPhoto)
-        return
-    }
-
     val server = data?.groups.orEmpty()
     val undoneKeys = undone.map { it.key }.toSet()
     val groups = undone + server.filter { it.items.size >= 2 && it.key !in hidden && it.key !in undoneKeys }
     val current = groups.firstOrNull()
     val pairsLeft = (data?.totalGroups ?: 0) - server.count { it.key in hidden }
 
-    fun decide(group: DuplicateGroup, keep: Photo?) {
-        val binned = if (keep != null) group.items.filter { it.id != keep.id } else emptyList()
+    fun decide(group: DuplicateGroup, keep: Photo?, deleteBoth: Boolean = false) {
+        val binned = when {
+            deleteBoth -> group.items.take(2)
+            keep != null -> group.items.filter { it.id != keep.id }
+            else -> emptyList()
+        }
         // Binned photos leave the selection, so the selection bar never acts on them
         binned.filter { SelectionStore.isSelected(it.id) }.forEach(SelectionStore::toggle)
         hidden += group.key
@@ -108,13 +101,13 @@ fun DuplicatesScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
         val decision = Decision(group, binned)
         decision.job = scope.launch {
             try {
-                if (keep != null) api.flagDeleted(binned.map { it.id }, true) else api.dismissDuplicate(group)
+                if (binned.isNotEmpty()) api.flagDeleted(binned.map { it.id }, true) else api.dismissDuplicate(group)
                 PhotoEvents.invalidate("photos", "bin-photos", "organize", "people", "faces")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
                 // A failed bin puts the pair back
-                toast.error(if (keep != null) "Failed to move photo to Bin" else "Failed to keep both")
+                toast.error(if (binned.isNotEmpty()) "Failed to move photos to Bin" else "Failed to skip both")
                 hidden -= group.key
                 history.remove(decision)
             }
@@ -157,7 +150,8 @@ fun DuplicatesScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
                 } else Text("Duplicates", style = BsText.Sm.copy(fontWeight = BsWeight.Medium), maxLines = 1)
             }
             if (current != null) {
-                BsIconButton(BsIcons.Check, "Keep both", onClick = { decide(current, null) }, tint = BsColors.Foreground)
+                BsIconButton(BsIcons.Trash, "Delete both photos", onClick = { decide(current, null, deleteBoth = true) }, tint = BsColors.Foreground)
+                BsIconButton(BsIcons.Check, "Skip both photos", onClick = { decide(current, null) }, tint = BsColors.Foreground)
                 if (best != null) BsIconButton(BsIcons.Star, "Pick the best", onClick = { decide(current, best) }, tint = BsColors.Success)
             }
             BsIconButton(BsIcons.ArrowUUpLeft, "Undo", onClick = ::undo, enabled = history.isNotEmpty(), tint = if (history.isNotEmpty()) BsColors.Foreground else null)
@@ -181,10 +175,6 @@ fun DuplicatesScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
                     }
                 },
             )
-        }
-
-        Box(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp)) {
-            Chip("Best shots", onClick = { showBestShots = true }, icon = BsIcons.Sparkle)
         }
 
         when {
