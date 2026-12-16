@@ -132,7 +132,6 @@ fun DuplicatesScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
         }
     }
 
-    val relaxedTo = data?.thresholdUsed?.takeIf { it < DEFAULT_THRESHOLD }
     val best = current?.items?.firstOrNull { it.quality?.best == true }
 
     // One slim toolbar row so the pair gets nearly the whole screen
@@ -140,14 +139,10 @@ fun DuplicatesScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             BsIconButton(BsIcons.ArrowLeft, "Back", onClick = onBack, tint = BsColors.Foreground)
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                if (current != null) {
-                    Text(
-                        "${(current.similarity * 100).toInt()}% match" + if (pairsLeft > 0) " · $pairsLeft left" else "",
-                        style = BsText.Xs.copy(fontFamily = MonoFamily), color = BsColors.MutedSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    // No pairs at the standard match %, so the backend lowered the bar to show one
-                    if (relaxedTo != null) Text("Relaxed to ${(relaxedTo * 100).toInt()}%", style = BsText.Xs2, color = BsColors.Warning, maxLines = 1)
-                } else Text("Duplicates", style = BsText.Sm.copy(fontWeight = BsWeight.Medium), maxLines = 1)
+                Text(
+                    "${pairsLeft.coerceAtLeast(0)} duplicate pairs left",
+                    style = BsText.Xs.copy(fontFamily = MonoFamily), color = BsColors.MutedSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
             if (current != null) {
                 BsIconButton(BsIcons.Trash, "Delete both photos", onClick = { decide(current, null, deleteBoth = true) }, tint = BsColors.Foreground)
