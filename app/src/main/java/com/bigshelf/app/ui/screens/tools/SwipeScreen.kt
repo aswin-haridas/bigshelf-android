@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -222,24 +220,6 @@ fun SwipeScreen(onBack: () -> Unit) {
             leading = { BsIconButton(BsIcons.ArrowLeft, "Back", onClick = onBack, tint = BsColors.Foreground) },
         ) {
             BsIconButton(BsIcons.ArrowUUpLeft, "Undo the last swipe", onClick = ::undo, enabled = history.isNotEmpty() && !undoing)
-            if (current != null) {
-                var menu by remember(current.id) { mutableStateOf(false) }
-                Box {
-                    BsIconButton(BsIcons.DotsThreeVertical, "More photo actions", onClick = { menu = true })
-                    DropdownMenu(menu, onDismissRequest = { menu = false }, containerColor = BsColors.Surface) {
-                        for (verdict in listOf(Verdict.Keep, Verdict.Bin)) {
-                            DropdownMenuItem(
-                                text = { Text(verdict.label, style = BsText.Sm, color = verdict.color) },
-                                leadingIcon = { BsIcon(verdict.icon, size = 20.dp, tint = verdict.color) },
-                                onClick = {
-                                    menu = false
-                                    swipe(current, verdict)
-                                },
-                            )
-                        }
-                    }
-                }
-            }
         }
 
         when {
