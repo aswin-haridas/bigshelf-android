@@ -114,6 +114,9 @@ data class RatingPair(val id: String, val items: List<Photo>)
 data class RatingResponse(val rated: Int = 0, val pairs: List<RatingPair> = emptyList())
 
 @Serializable
+data class SwipeResponse(val photos: List<Photo> = emptyList(), val remaining: Int = 0)
+
+@Serializable
 data class CompareResponse(val id: String)
 
 @Serializable

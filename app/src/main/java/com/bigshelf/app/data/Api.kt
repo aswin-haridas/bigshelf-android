@@ -657,12 +657,13 @@ class Api(context: Context, val baseUrl: String) {
     // ---------- Rating ----------
 
     suspend fun swipePhotos(exclude: Set<String>, limit: Int, showPersonRanks: Boolean) = send(
-        "POST", "/api/v1/rating/swipe", ListSerializer(Photo.serializer()),
+        "POST", "/api/v1/rating/swipe", SwipeResponse.serializer(),
         buildJsonObject {
             put("exclude", JsonArray(exclude.map(::JsonPrimitive)))
             put("limit", limit)
             put("show_person_ranks", showPersonRanks)
             put("track_progress", true)
+            put("include_remaining", true)
         },
     )
 

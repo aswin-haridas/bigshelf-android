@@ -121,6 +121,7 @@ fun SwipeScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
     val queue = remember { mutableStateListOf<Photo>() }
     val history = remember { mutableStateListOf<Swipe>() }
     var count by remember { mutableStateOf(0) }
+    var remaining by remember { mutableStateOf<Int?>(null) }
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf(false) }
     var refill by remember { mutableStateOf(0) }
@@ -136,9 +137,11 @@ fun SwipeScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
             loadError = false
             try {
                 val queued = queue.map(Photo::id).toSet()
+                val countAtRequest = count
                 val fresh = api.swipePhotos(queued, SWIPE_WINDOW, BigShelfApp.settings.showPersonRanks)
                 val currentIds = queue.map(Photo::id).toSet()
-                queue.addAll(fresh.filterNot { it.id in currentIds })
+                queue.addAll(fresh.photos.filterNot { it.id in currentIds })
+                if (count == countAtRequest && pendingWrites == 0 && !undoing) remaining = fresh.remaining
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -168,6 +171,7 @@ fun SwipeScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
         queue.removeAll { it.id == photo.id }
         queue.add(0, photo)
         count = maxOf(count - 1, 0)
+        remaining = remaining?.plus(1)
     }
 
     // Advance immediately and let the write finish even if the user leaves the screen.
@@ -175,6 +179,7 @@ fun SwipeScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
         if (!queue.remove(photo)) return
         val entry = Swipe(UUID.randomUUID().toString(), photo, verdict)
         count++
+        remaining = remaining?.let { (it - 1).coerceAtLeast(0) }
         history.add(entry)
         if (history.size > SWIPE_UNDO_LIMIT) history.removeAt(0)
         val quick = verdict == Verdict.Keep && isQuickKeep(SystemClock.elapsedRealtime() - shownAt)
@@ -217,7 +222,7 @@ fun SwipeScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         PageHeader(
             "Swipe",
-            count = if (count > 0) "$count swiped" else null,
+            count = remaining?.let { "$it left to swipe" },
             leading = { BsIconButton(BsIcons.ArrowLeft, "Back", onClick = onBack, tint = BsColors.Foreground) },
         ) {
             BsIconButton(BsIcons.ArrowUUpLeft, "Undo the last swipe", onClick = ::undo, enabled = history.isNotEmpty() && !undoing)
