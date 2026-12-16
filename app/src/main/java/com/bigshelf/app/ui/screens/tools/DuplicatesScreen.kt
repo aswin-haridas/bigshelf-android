@@ -29,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,6 +75,7 @@ private class Decision(val group: DuplicateGroup, val binned: List<Photo>, var j
 fun DuplicatesScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
     val api = BigShelfApp.api
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     val query = rememberQuery("duplicates", invalidatedBy = setOf("duplicates")) { api.duplicates(WINDOW_SIZE, DEFAULT_THRESHOLD) }
     val data = query.data
     // Pairs resolved this visit, hidden before the refetch confirms it
@@ -80,7 +83,6 @@ fun DuplicatesScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
     // Pairs brought back by Undo, shown ahead of the queue (latest first)
     val undone = remember { mutableStateListOf<DuplicateGroup>() }
     val history = remember { mutableStateListOf<Decision>() }
-    var clearing by remember { mutableStateOf(false) }
 
     val server = data?.groups.orEmpty()
     val undoneKeys = undone.map { it.key }.toSet()
@@ -132,8 +134,6 @@ fun DuplicatesScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
         }
     }
 
-    val best = current?.items?.firstOrNull { it.quality?.best == true }
-
     // One slim toolbar row so the pair gets nearly the whole screen
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -145,31 +145,16 @@ fun DuplicatesScreen(onBack: () -> Unit, onOpenPhoto: (String) -> Unit) {
                 )
             }
             if (current != null) {
-                BsIconButton(BsIcons.Trash, "Delete both photos", onClick = { decide(current, null, deleteBoth = true) }, tint = BsColors.Foreground)
-                BsIconButton(BsIcons.Check, "Skip both photos", onClick = { decide(current, null) }, tint = BsColors.Foreground)
-                if (best != null) BsIconButton(BsIcons.Star, "Pick the best", onClick = { decide(current, best) }, tint = BsColors.Success)
+                BsIconButton(BsIcons.Trash, "Delete both photos", onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    decide(current, null, deleteBoth = true)
+                }, tint = BsColors.Foreground)
+                BsIconButton(BsIcons.Check, "Skip both photos", onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    decide(current, null)
+                }, tint = BsColors.Foreground)
             }
             BsIconButton(BsIcons.ArrowUUpLeft, "Undo", onClick = ::undo, enabled = history.isNotEmpty(), tint = if (history.isNotEmpty()) BsColors.Foreground else null)
-            // Forget every Keep both so those pairs come up again
-            BsIconButton(
-                BsIcons.ArrowCounterClockwise,
-                "Reset kept pairs",
-                loading = clearing,
-                onClick = {
-                    clearing = true
-                    scope.launch {
-                        try {
-                            val n = api.clearDismissed().clearedCount
-                            toast.success("$n kept pair${if (n == 1) "" else "s"} will be asked again")
-                            query.refetch()
-                        } catch (_: Exception) {
-                            toast.error("Failed to clear kept pairs")
-                        } finally {
-                            clearing = false
-                        }
-                    }
-                },
-            )
         }
 
         when {
