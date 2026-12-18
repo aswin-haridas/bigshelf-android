@@ -79,6 +79,7 @@ data class Photo(
     // Home feed only (photos(people = true)): named people tagged on it, for the post header
     val people: List<PhotoPersonTag>? = null,
     val profile: PhotoPersonTag? = null,
+    @SerialName("outfit_id") val outfitId: String? = null,
     // Organize > Dates only: how taken_at was guessed (filename / scene / upload) and how sure
 ) {
     /** The server's AI flag (the visual detector or a user mark), like web `withIsAi`. */
