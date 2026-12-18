@@ -64,7 +64,6 @@ data class Photo(
     @SerialName("ai_score") val aiScore: Double? = null,
     // Taste score including point adjustments; null until scored
     @SerialName("taste_score") val tasteScore: Double? = null,
-    @SerialName("is_favorite") val isFavorite: Boolean = false,
     @SerialName("is_video") val isVideo: Boolean = false,
     @SerialName("stack_size") val stackSize: Int? = null,
     @SerialName("stack_of") val stackOf: String? = null,

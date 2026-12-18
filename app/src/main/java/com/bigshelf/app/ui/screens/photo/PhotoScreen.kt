@@ -524,7 +524,7 @@ private fun Action(
 }
 
 /**
- * Port of image-header.tsx as a bottom bar: favourite, info, download, delete over a
+ * Port of image-header.tsx as a bottom bar: info, download, delete over a
  * clear-to-black scrim. Rotate, mark-as-AI, crop and split are in the header's ⋮ options.
  */
 @Composable
@@ -577,19 +577,6 @@ private fun ActionBar(
             )
             Action(BsIcons.Info, "Info", onClick = onInfo, modifier = cell)
         } else {
-            Action(
-                BsIcons.Heart,
-                if (image.isFavorite) "Remove from favourites" else "Add to favourites",
-                onClick = {
-                    act("favorite", "Failed to update favourite") {
-                        onChanged(api.setFavorite(image.id, !image.isFavorite))
-                        PhotoEvents.invalidate("photos")
-                    }
-                },
-                modifier = cell,
-                loading = busy == "favorite",
-                tint = if (image.isFavorite) BsColors.Favorite else BsColors.Foreground,
-            )
             Action(BsIcons.Info, "Info", onClick = onInfo, modifier = cell)
             Action(
                 BsIcons.DownloadSimple,

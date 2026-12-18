@@ -315,14 +315,14 @@ class Api(context: Context, val baseUrl: String) {
     // A [cursor] (PhotoPage.nextCursor) takes over from [page] on Home, Bin and Archive.
     // [sort] "uploaded" lists newest uploads first (Home); default is capture date.
     suspend fun photos(
-        page: Int, favorite: Boolean? = null, size: Int = PAGE_SIZE, filter: PhotoFilter? = null, cursor: String? = null,
+        page: Int, size: Int = PAGE_SIZE, filter: PhotoFilter? = null, cursor: String? = null,
         people: Boolean? = null,
         sort: String? = null,
         stack: Boolean? = null,
     ) =
         get(
             "/api/v1/photos", PhotoPage.serializer(),
-            mapOf("page" to page, "size" to size, "favorite" to favorite, "cursor" to cursor, "people" to people, "sort" to sort, "stack" to stack) + filterParams(filter),
+            mapOf("page" to page, "size" to size, "cursor" to cursor, "people" to people, "sort" to sort, "stack" to stack) + filterParams(filter),
         )
 
     suspend fun stack(photoId: String) = get("/api/v1/photos/$photoId/stack", PhotoPage.serializer())
@@ -387,8 +387,6 @@ class Api(context: Context, val baseUrl: String) {
 
     suspend fun storage() = get("/api/v1/photos/storage", StorageUsage.serializer())
 
-    suspend fun setFavorite(id: String, favorite: Boolean) =
-        send("PATCH", "/api/v1/photos/$id", Photo.serializer(), buildJsonObject { put("is_favorite", favorite) })
 
     suspend fun markAi(id: String, isAi: Boolean) =
         send("PATCH", "/api/v1/photos/$id/ai", Photo.serializer(), params = mapOf("is_ai" to isAi))

@@ -6,10 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -23,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
@@ -41,12 +39,12 @@ import kotlinx.coroutines.launch
  * `bg-black/50` scrim, drag down or tap outside to close. Title with an X button, scrolling
  * body, optional bordered footer that stays pinned under it.
  */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BsModal(
     title: String,
     onClose: () -> Unit,
-    footer: (@Composable RowScope.() -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -81,21 +79,27 @@ fun BsModal(
             // Tall content scrolls between a fixed header and footer, so the buttons stay reachable
             Box(
                 Modifier
+                    .fillMaxWidth()
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             ) { content() }
             if (footer != null) {
-                // Wraps onto a second line when the buttons don't fit (long names, big text)
-                FlowRow(
-                    Modifier
+                Layout(
+                    content = footer,
+                    modifier = Modifier
                         .fillMaxWidth()
                         .drawBehind { drawLine(BsColors.Border, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
                         .padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) { footer() }
+                ) { buttons, constraints ->
+                    val gap = 8.dp.roundToPx()
+                    val width = ((constraints.maxWidth - gap * (buttons.size - 1)) / buttons.size.coerceAtLeast(1)).coerceAtLeast(0)
+                    val placed = buttons.map { it.measure(constraints.copy(minWidth = width, maxWidth = width, minHeight = 0)) }
+                    val height = placed.maxOfOrNull { it.height } ?: 0
+                    layout(constraints.maxWidth, height) {
+                        placed.forEachIndexed { i, button -> button.placeRelative(i * (width + gap), (height - button.height) / 2) }
+                    }
+                }
             }
         }
     }

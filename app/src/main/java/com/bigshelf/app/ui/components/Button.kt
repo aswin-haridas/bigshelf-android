@@ -60,6 +60,7 @@ fun BsButton(
     textStyle: TextStyle = BsText.Sm,
     gap: Dp = 6.dp,
     shape: Shape = BsShapes.Lg,
+    alignment: Alignment.Horizontal = Alignment.CenterHorizontally,
     content: @Composable RowScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -84,7 +85,7 @@ fun BsButton(
             .heightIn(min = 48.dp)
             .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(gap, alignment),
     ) {
         CompositionLocalProvider(
             LocalContentColor provides when {

@@ -152,10 +152,12 @@ fun SelectionActionBar(path: String, onPersonGone: () -> Unit, modifier: Modifie
                 val tint = if (danger) BsColors.Danger else BsColors.Foreground
                 BsButton(
                     onClick = { more = false; onClick() },
+                    modifier = if (overflow) Modifier.fillMaxWidth() else Modifier,
                     enabled = !busy,
                     variant = ButtonVariant.Ghost,
                     loading = pending == name,
                     contentColor = tint,
+                    alignment = if (overflow) Alignment.Start else Alignment.CenterHorizontally,
                 ) {
                     BsIcon(icon, size = 20.dp, tint = tint)
                     Text(label)
